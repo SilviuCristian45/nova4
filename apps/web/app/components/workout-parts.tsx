@@ -140,7 +140,10 @@ export function CardioRows({ rows, onRemove, empty }: {
             {index + 1}
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <p className="break-words text-[14.5px] font-semibold text-foreground"><CardioName id={row.activity} /></p>
+            <div className="flex items-start justify-between gap-1.5">
+              <p className="min-w-0 flex-1 break-words text-[14.5px] font-semibold text-foreground"><CardioName id={row.activity} /></p>
+              <ExerciseGifButton exercise={row.activity} compact />
+            </div>
             <p className="font-mono text-[16px] font-bold text-coral-text tabular-nums">
               {row.durationMin.toLocaleString(locale)} <span className="font-sans text-[12.5px] font-normal text-muted">min</span>
             </p>

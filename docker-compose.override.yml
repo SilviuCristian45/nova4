@@ -1,0 +1,69 @@
+# Low-memory VPS override (e.g. 1 GiB RAM + Swap) with pre-built local images.
+# Automatically merged by `docker compose` (ignored by `npm run docker:local`, which uses `-f docker-compose.yml`).
+#
+# Build on PC (x86-64 / linux/amd64):
+#   docker compose build api web
+#   docker save -o replog-images.tar replog-api:latest replog-web:latest
+#
+# Deploy on VPS:
+#   docker load -i replog-images.tar
+#   docker compose up -d --no-build
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - shared_buffers=32MB
+      - -c
+      - effective_cache_size=128MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - wal_buffers=2MB
+      - -c
+      - max_connections=25
+    mem_limit: 160m
+    memswap_limit: 384m
+    logging: *default-logging
+
+  minio:
+    environment:
+      GOMEMLIMIT: 140MiB
+      GOGC: "50"
+    mem_limit: 220m
+    memswap_limit: 512m
+    logging: *default-logging
+
+  api:
+    image: replog-api:latest
+    pull_policy: never
+    environment:
+      NODE_OPTIONS: --max-old-space-size=224
+    mem_limit: 320m
+    memswap_limit: 768m
+    logging: *default-logging
+
+  web:
+    image: replog-web:latest
+    pull_policy: never
+    environment:
+      NODE_OPTIONS: --max-old-space-size=192
+    mem_limit: 256m
+    memswap_limit: 512m
+    logging: *default-logging
+
+  caddy:
+    environment:
+      GOMEMLIMIT: 48MiB
+    mem_limit: 80m
+    memswap_limit: 192m
+    logging: *default-logging

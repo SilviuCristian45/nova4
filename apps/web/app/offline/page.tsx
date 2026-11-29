@@ -8,6 +8,7 @@ import { RestTimerBar, RestTimerSettings, useRestTimer } from "@/app/components/
 import { useLanguage } from "@/app/components/language-provider";
 import { cardioName, exerciseName } from "@/lib/exercise-catalog";
 import { CardioName, ExerciseName } from "@/app/components/exercise-name";
+import { ExerciseGifButton } from "@/app/components/exercise-gif";
 import { CardioRows, SetRows, SetTypeBadge } from "@/app/components/workout-parts";
 import { Badge, Message, Segmented, Select, pageWidth, buttonClass as buttonRecipe, inputClass as inputRecipe } from "@/app/components/ui";
 import { WorkoutLabel, workoutLabelText } from "@/app/components/workout-label";
@@ -476,8 +477,13 @@ function WorkoutForm({ disabled }: { disabled: boolean }) {
           <label className={labelClass}><span>{t("Notițe (opțional)", "Notes (optional)")}</span><input type="text" maxLength={99} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={t("Ex: Scaunul la 3...", "E.g. Seat at 3...")} className={inputClass} /></label>
         </> : <>
           <div className={labelClass}><span>{t("Activitate", "Activity")}</span>
-            <Select title={t("Activitate", "Activity")} value={activity} onChange={setActivity}
-              options={CARDIO_ACTIVITIES.map((item) => ({ value: item, label: cardioName(item, language) }))} /></div>
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <Select title={t("Activitate", "Activity")} value={activity} onChange={setActivity}
+                  options={CARDIO_ACTIVITIES.map((item) => ({ value: item, label: cardioName(item, language) }))} />
+              </div>
+              {activity && <ExerciseGifButton exercise={activity} className="bg-inner" />}
+            </div></div>
           <label className={labelClass}><span>{t("Durată (minute)", "Duration (minutes)")}</span><input className={inputRecipe({ big: true })} type="number" inputMode="numeric" required min="1" max="1440" step="1" value={duration} onChange={(event) => setDuration(event.target.value)} /></label>
         </>}
         <button type="submit" className={buttonRecipe({ variant: "secondary" })}><Plus className="size-[18px]" aria-hidden="true" />{mode === "strength" ? t("Adaugă set în listă", "Add set to list") : t("Adaugă activitate în listă", "Add activity to list")}</button>

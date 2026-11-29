@@ -27,6 +27,9 @@
     "docker:local:down": "node scripts/local-docker.mjs down",
     "docker:local:reset": "node scripts/local-docker.mjs down --reset",
     "docker:local:logs": "node scripts/local-docker.mjs logs",
-    "docker:local:ps": "node scripts/local-docker.mjs ps"
+    "docker:local:ps": "node scripts/local-docker.mjs ps",
+    "vps:build": "node scripts/vps-build.mjs",
+    "vps:deploy": "node scripts/vps-deploy.mjs",
+    "vps:release": "node scripts/vps-deploy.mjs --build"
   }
 }

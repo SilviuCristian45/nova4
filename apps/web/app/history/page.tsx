@@ -398,10 +398,13 @@ export default async function HistoryPage({
                         key={session.id}
                         className="flex items-center justify-between gap-3 border-t border-line px-5 py-3.5 transition-colors hover:bg-inner/40"
                       >
-                        <span className="text-[14px] font-semibold">
-                          <CardioName id={session.activity} />
-                        </span>
-                        <span className="font-mono text-[15px] font-bold text-coral-text tabular-nums">
+                        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                          <span className="min-w-0 break-words text-[14px] font-semibold">
+                            <CardioName id={session.activity} />
+                          </span>
+                          <ExerciseGifButton exercise={session.activity} compact />
+                        </div>
+                        <span className="shrink-0 font-mono text-[15px] font-bold text-coral-text tabular-nums">
                           {session.durationMin} <span className="font-sans text-[12px] font-normal text-muted">min</span>
                         </span>
                       </div>

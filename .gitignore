@@ -45,6 +45,10 @@ yarn-error.log*
 .env*
 !.env.example
 !.env.docker.local.example
+!.env.deploy.example
+
+# local VPS deploy image archives
+/deploy-out/
 
 # vercel
 .vercel

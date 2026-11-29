@@ -828,26 +828,31 @@ function InsertWorkoutContent() {
               {assignedPlan.cardio.map((planned) => {
                 const selected = mode === "cardio" && cardioActivity === planned.activity;
                 return (
-                  <button
+                  <div
                     key={planned.id}
-                    type="button"
-                    onClick={() => {
-                      setMode("cardio");
-                      setCardioActivity(planned.activity);
-                      setCardioDuration(String(planned.target_duration_min));
-                    }}
-                    className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2.5 text-left transition-colors ${
+                    className={`flex items-center gap-1 rounded-md border pr-1.5 transition-colors ${
                       selected
                         ? "border-lime-border bg-lime-soft"
                         : "border-card-border bg-inner hover:border-card-border-strong"
                     }`}
                   >
-                    <span className="flex flex-col gap-0.5">
-                      <span className="font-semibold text-foreground">{cardioName(planned.activity, language)}</span>
-                      {planned.notes && <span className="text-xs text-muted">{planned.notes}</span>}
-                    </span>
-                    <Badge tone="coral">{planned.target_duration_min} min</Badge>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("cardio");
+                        setCardioActivity(planned.activity);
+                        setCardioDuration(String(planned.target_duration_min));
+                      }}
+                      className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2.5 text-left"
+                    >
+                      <span className="flex min-w-0 flex-col gap-0.5">
+                        <span className="font-semibold text-foreground">{cardioName(planned.activity, language)}</span>
+                        {planned.notes && <span className="text-xs text-muted">{planned.notes}</span>}
+                      </span>
+                      <Badge tone="coral">{planned.target_duration_min} min</Badge>
+                    </button>
+                    <ExerciseGifButton exercise={planned.activity} compact />
+                  </div>
                 );
               })}
             </div>
@@ -971,12 +976,17 @@ function InsertWorkoutContent() {
             <form onSubmit={handleAddCardio}>
               <Card>
                 <Field label={<Text ro="Activitate (LISS / HIIT)" en="Activity (LISS / HIIT)" />}>
-                  <Select
-                    title={t("Activitate", "Activity")}
-                    value={cardioActivity}
-                    onChange={setCardioActivity}
-                    options={CARDIO_ACTIVITIES.map((act) => ({ value: act, label: cardioName(act, language) }))}
-                  />
+                  <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <Select
+                        title={t("Activitate", "Activity")}
+                        value={cardioActivity}
+                        onChange={setCardioActivity}
+                        options={CARDIO_ACTIVITIES.map((act) => ({ value: act, label: cardioName(act, language) }))}
+                      />
+                    </div>
+                    {cardioActivity && <ExerciseGifButton exercise={cardioActivity} className="bg-inner" />}
+                  </div>
                 </Field>
                 <Field label={<Text ro="Durată (minute)" en="Duration (minutes)" />} htmlFor="cardio-duration">
                   <Input id="cardio-duration" big type="number" inputMode="numeric" min={1} required

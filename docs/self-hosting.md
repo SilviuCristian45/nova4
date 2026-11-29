@@ -20,6 +20,10 @@ No separate API subdomain, no Supabase containers, and no external cron containe
 
 ## Deploy
 
+> **Low-RAM VPS (e.g. 1 GiB RAM + Swap)?** Do **not** run `docker compose up -d --build` on the VPS — build images on your PC instead and transfer them via `docker save` / `docker load` using [docker-compose.override.yml](../docker-compose.override.yml), `npm run vps:build`, and `npm run vps:deploy` / `npm run vps:release`. See the step-by-step guide in **[docs/vps-deploy.md](./vps-deploy.md)**.
+
+### Option 1 — Build directly on the VPS (2+ GiB RAM recommended)
+
 1. **VPS**: Docker + Docker Compose v2, DNS `A` record for `DOMAIN` pointing to the VPS, ports `80` and `443` open.
 2. **Secrets and config**:
    ```bash
@@ -41,6 +45,15 @@ No separate API subdomain, no Supabase containers, and no external cron containe
    - **Coach self-serve**: set `COACH_SELF_SERVE=false` to disable self-serve coach role activation on `/register` and `/settings`.
    - **Super Admin dashboard (`/admin`)**: set `SUPER_ADMIN_EMAILS=you@example.com` (comma-separated allowlist). Only listed accounts see the **Admin** button and can access `/admin` / `/api/v1/admin/*` to create, edit, disable/enable, reset passwords, or delete accounts. Leave empty to keep `/admin` completely closed.
    - **OpenAPI / Swagger UI**: set `SWAGGER_ENABLED=true` to expose `https://<DOMAIN>/api/docs` (disabled by default in production).
+
+### Option 2 — Build on your PC and deploy via `docker load` (Low-RAM VPS)
+
+For 1 GiB RAM VPSes (or any host where you do not want to clone source code or run Docker builds):
+
+1. Copy `.env.deploy.example` to `.env.deploy` on your PC and set `VPS_HOST` (and `VPS_SSH_KEY` if needed).
+2. Run `npm run vps:build` to build `replog-api:latest` + `replog-web:latest` and export `deploy-out/replog-images.tar.gz`.
+3. Run `npm run vps:deploy` (or `npm run vps:release` to build + deploy in one step). The script uploads `docker-compose.yml`, `docker-compose.override.yml`, `Caddyfile`, `.env.example`, and the image archive, loads the images on the VPS, and starts/updates the stack with `docker compose up -d --no-build`.
+4. Full guide (initial `.env` bootstrap, swap/RAM tuning, OCI firewall rules, manual fallback, and troubleshooting): **[docs/vps-deploy.md](./vps-deploy.md)**.
 
 ## Operations
 

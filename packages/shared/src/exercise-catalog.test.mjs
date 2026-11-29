@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   CARDIO_CATALOG, EQUIPMENT, EXERCISE_CATALOG, EXERCISE_TYPES, MUSCLE_GROUPS,
-  cardioName, cardioNamePair, exerciseName, exerciseNamePair, getExercise, matchesCardioQuery, matchesExerciseQuery,
+  cardioName, cardioNamePair, exerciseName, exerciseNamePair, getCardio, getExercise, matchesCardioQuery, matchesExerciseQuery,
 } from "./exercise-catalog.ts";
+import { getExerciseGifPath, hasExerciseGif } from "./exercise-gifs.ts";
 import { CARDIO_ACTIVITIES, EXERCISES, EXERCISES_BY_GROUP, getExercisesForSplit } from "./workout-data.ts";
 
 // Names that were stored before localization existed: they must stay valid ids forever.
@@ -90,4 +91,15 @@ test("gym terminology: natural Romanian names for the reviewed exercises", () =>
   const landmine = getExercise("Landmine Press (Barbell)");
   assert.equal(landmine.primary, "shoulders");
   assert.ok(landmine.secondary.includes("chest"));
+});
+
+test("cardio lookup and GIF mappings resolve cleanly", () => {
+  const incline = getCardio("Treadmill - Incline Walk (12-3-30)");
+  assert.equal(incline?.intensity, "LISS");
+  assert.equal(getCardio("Unknown cardio"), undefined);
+
+  const cardioWithGifs = CARDIO_CATALOG.filter((c) => hasExerciseGif(c.id));
+  assert.ok(cardioWithGifs.length >= 16, `expected at least 16 cardio GIFs, got ${cardioWithGifs.length}`);
+  assert.equal(getExerciseGifPath("Treadmill - Incline Walk (12-3-30)"), "/exercises/rjiM4L3.gif");
+  assert.equal(getExerciseGifPath("Assault Bike / Air Bike - HIIT"), "/exercises/XSCHmiI.gif");
 });

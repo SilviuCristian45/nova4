@@ -360,6 +360,10 @@ export function getExercise(id: string): ExerciseDefinition | undefined {
   return exerciseById.get(id);
 }
 
+export function getCardio(id: string): CardioDefinition | undefined {
+  return cardioById.get(id);
+}
+
 // Unknown ids (custom or removed exercises) fall back to the stored name, so history never breaks.
 export function exerciseName(id: string, language: "ro" | "en"): string {
   return language === "ro" ? exerciseById.get(id)?.ro ?? id : id;

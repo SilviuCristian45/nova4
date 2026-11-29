@@ -4,7 +4,14 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Rea
 import { Eye, X } from "lucide-react";
 import { useLanguage } from "@/app/components/language-provider";
 import { Badge, IconButton } from "@/app/components/ui";
-import { exerciseNamePair, getExercise, type Equipment, type MuscleGroup } from "@/lib/exercise-catalog";
+import {
+  cardioNamePair,
+  exerciseNamePair,
+  getCardio,
+  getExercise,
+  type Equipment,
+  type MuscleGroup,
+} from "@/lib/exercise-catalog";
 import { getExerciseGifPath, hasExerciseGif } from "@/lib/exercise-gifs";
 
 type ExerciseGifContextValue = {
@@ -92,8 +99,13 @@ export function ExerciseGifProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const pair = exercise ? exerciseNamePair(exercise, language) : null;
   const meta = exercise ? getExercise(exercise) : undefined;
+  const cardioMeta = exercise && !meta ? getCardio(exercise) : undefined;
+  const pair = exercise
+    ? cardioMeta
+      ? cardioNamePair(exercise, language)
+      : exerciseNamePair(exercise, language)
+    : null;
   const gifPath = exercise ? getExerciseGifPath(exercise) : null;
 
   return (
@@ -117,6 +129,12 @@ export function ExerciseGifProvider({ children }: { children: ReactNode }) {
                 {meta.secondary.map((m) => (
                   <Badge key={m}>{muscleGroupLabel(m, t)}</Badge>
                 ))}
+              </div>
+            )}
+            {cardioMeta && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <Badge tone="coral">Cardio</Badge>
+                {cardioMeta.intensity !== "other" && <Badge>{cardioMeta.intensity}</Badge>}
               </div>
             )}
           </div>
