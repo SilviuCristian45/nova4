@@ -1,0 +1,100 @@
+# syntax=docker/dockerfile:1
+# RepLog All-in-One (Single-Container) Self-Hosting Image:
+#   PostgreSQL 17 + NestJS API (STORAGE_DRIVER=local) + Next.js standalone Web + Caddy
+#
+# Build:
+#   docker build -f Dockerfile.aio -t replog:aio .
+#
+# Run (local HTTP):
+#   docker run -d --name replog -p 80:80 -v replog_data:/data replog:aio
+#
+# Run (production HTTPS with automatic Let's Encrypt):
+#   docker run -d --name replog -p 80:80 -p 443:443 -v replog_data:/data -e DOMAIN=fit.example.com replog:aio
+
+FROM node:24-alpine AS deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/api/package.json ./apps/api/package.json
+COPY apps/web/package.json ./apps/web/package.json
+COPY packages/shared/package.json ./packages/shared/package.json
+RUN npm ci && mkdir -p apps/api/node_modules apps/web/node_modules packages/shared/node_modules
+
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json package-lock.json ./
+COPY packages/shared ./packages/shared
+COPY apps/api ./apps/api
+COPY apps/web ./apps/web
+COPY --from=deps /app/packages/shared/node_modules ./packages/shared/node_modules
+COPY --from=deps /app/apps/api/node_modules ./apps/api/node_modules
+COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
+ENV INTERNAL_API_URL=http://127.0.0.1:4000 \
+    NEXT_TELEMETRY_DISABLED=1
+RUN npm run build:shared && npm run build:api && npm run build:web
+
+FROM node:24-alpine AS prod-deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/api/package.json ./apps/api/package.json
+COPY apps/web/package.json ./apps/web/package.json
+COPY packages/shared/package.json ./packages/shared/package.json
+RUN npm ci --omit=dev && mkdir -p apps/api/node_modules packages/shared/node_modules
+
+FROM caddy:2-alpine AS caddy-bin
+
+FROM node:24-alpine AS runner
+WORKDIR /app
+
+RUN apk add --no-cache \
+      bash \
+      ca-certificates \
+      curl \
+      postgresql17 \
+      postgresql17-contrib \
+      su-exec \
+      tini \
+      tzdata \
+    && addgroup -S -g 1001 replog \
+    && adduser -S -u 1001 -G replog replog \
+    && mkdir -p /run/postgresql /data /app/web /etc/caddy \
+    && chown -R postgres:postgres /run/postgresql
+
+COPY --from=caddy-bin /usr/bin/caddy /usr/bin/caddy
+
+# Backend (NestJS API + shared + production node_modules)
+COPY --from=prod-deps --chown=replog:replog /app/node_modules ./node_modules
+COPY --chown=replog:replog package.json ./
+COPY --chown=replog:replog packages/shared/package.json ./packages/shared/package.json
+COPY --from=prod-deps --chown=replog:replog /app/packages/shared/node_modules ./packages/shared/node_modules
+COPY --from=build --chown=replog:replog /app/packages/shared/dist ./packages/shared/dist
+COPY --chown=replog:replog apps/api/package.json ./apps/api/package.json
+COPY --from=prod-deps --chown=replog:replog /app/apps/api/node_modules ./apps/api/node_modules
+COPY --from=build --chown=replog:replog /app/apps/api/dist ./apps/api/dist
+
+# Frontend (Next.js standalone)
+COPY --from=build --chown=replog:replog /app/apps/web/.next/standalone ./web/
+COPY --from=build --chown=replog:replog /app/apps/web/.next/static ./web/apps/web/.next/static
+COPY --from=build --chown=replog:replog /app/apps/web/public ./web/apps/web/public
+
+# Caddy config + AIO entrypoint + management CLI bundle
+COPY docker/aio/Caddyfile.aio /etc/caddy/Caddyfile.aio
+COPY docker/aio/entrypoint.sh /usr/local/bin/replog-aio-entrypoint.sh
+COPY scripts/replog-ctl.sh /usr/local/share/replog/replog-ctl.sh
+RUN sed -i 's/\r$//' /usr/local/bin/replog-aio-entrypoint.sh /etc/caddy/Caddyfile.aio /usr/local/share/replog/replog-ctl.sh \
+    && chmod +x /usr/local/bin/replog-aio-entrypoint.sh /usr/local/share/replog/replog-ctl.sh
+
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    DATA_DIR=/data
+
+VOLUME ["/data"]
+EXPOSE 80 443
+
+HEALTHCHECK --interval=20s --timeout=5s --start-period=45s --retries=3 \
+  CMD pg_isready -h 127.0.0.1 -p 5432 -U postgres -d replog >/dev/null 2>&1 \
+   && curl -fsS http://127.0.0.1:4000/api/v1/health >/dev/null 2>&1 \
+   && curl -fsS http://127.0.0.1:3000/offline >/dev/null 2>&1 \
+   || exit 1
+
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/replog-aio-entrypoint.sh"]

@@ -1,0 +1,21 @@
+# RepLog All-in-One Caddyfile (single-container mode).
+# All encrypted photos are served through /api/v1/* (STORAGE_DRIVER=local), so no MinIO routes are needed.
+{
+	storage file_system {
+		root /data/caddy
+	}
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	handle /api/v1/* {
+		reverse_proxy 127.0.0.1:4000
+	}
+	handle /api/docs* {
+		reverse_proxy 127.0.0.1:4000
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}

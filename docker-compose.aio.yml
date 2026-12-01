@@ -1,0 +1,43 @@
+# RepLog All-in-One (Single Container) Docker Compose file.
+# Runs PostgreSQL 17 + NestJS API (local encrypted storage) + Next.js Web + Caddy in ONE container,
+# with a single persistent volume (/data) and auto-generated secrets on first boot.
+#
+# Local test (http://localhost):
+#   docker compose -f docker-compose.aio.yml up -d --build
+#
+# Production HTTPS (https://fit.example.com):
+#   DOMAIN=fit.example.com docker compose -f docker-compose.aio.yml up -d --build
+#
+# Behind your own reverse proxy (Nginx / Traefik / Cloudflare Tunnel / ngrok):
+#   DOMAIN=fit.example.com PUBLIC_SCHEME=https SITE_ADDRESS=:80 HTTP_PORT=8080 docker compose -f docker-compose.aio.yml up -d --build
+
+services:
+  replog:
+    build:
+      context: .
+      dockerfile: Dockerfile.aio
+    image: ${REPLOG_AIO_IMAGE:-replog:aio}
+    container_name: ${REPLOG_CONTAINER_NAME:-replog}
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      PUBLIC_SCHEME: ${PUBLIC_SCHEME:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-}
+      SITE_ADDRESS: ${SITE_ADDRESS:-}
+      DISABLE_SIGNUP: ${DISABLE_SIGNUP:-false}
+      COACH_SELF_SERVE: ${COACH_SELF_SERVE:-true}
+      SUPER_ADMIN_EMAILS: ${SUPER_ADMIN_EMAILS:-}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+      USDA_API_KEY: ${USDA_API_KEY:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
+      DRIVE_CRON_ENABLED: ${DRIVE_CRON_ENABLED:-true}
+    volumes:
+      - replog_data:/data
+
+volumes:
+  replog_data:

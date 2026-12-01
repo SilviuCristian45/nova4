@@ -1,4 +1,100 @@
-# Self-hosting RepLog on a VPS
+# Self-hosting RepLog
+
+RepLog supports **three self-hosting modes**, all with zero Supabase dependencies:
+
+| Mode | Best for | Components |
+| --- | --- | --- |
+| **1. Single-Container Docker (All-in-One)** | Easiest setup anywhere (`Dockerfile.aio`) | 1 container (PostgreSQL 17 + API with encrypted local disk storage + Next.js Web + Caddy) + 1 volume (`/data`) |
+| **2. Linux Installer (`scripts/install.sh`) — Native (No Docker) or Docker AIO** | VPS / Ubuntu / Debian users wanting 1-command setup + `replog` CLI | Native `systemd` (`replog-api`, `replog-web`) + PostgreSQL 17 + Node.js 24 + Caddy (or single-container Docker AIO) |
+| **3. Multi-Container Docker Compose (`docker-compose.yml`)** | Production setups wanting S3/MinIO/R2 separation | 5 services (`postgres`, `minio`, `api`, `web`, `caddy`) |
+
+---
+
+## Quick Start A — Single-Container Docker (All-in-One)
+
+Uses `STORAGE_DRIVER=local` (AES-256-GCM encrypted photos on `/data/storage`, no MinIO needed) and auto-generates persistent secrets in `/data/.env` on first boot:
+
+```bash
+# Build once (or pull a prebuilt image)
+docker build -f Dockerfile.aio -t replog:aio .
+
+# Local HTTP (http://localhost)
+docker run -d --name replog -p 80:80 -v replog_data:/data replog:aio
+
+# Production HTTPS with automatic Let's Encrypt (https://fit.example.com)
+docker run -d --name replog \
+  -p 80:80 -p 443:443 \
+  -v replog_data:/data \
+  -e DOMAIN=fit.example.com \
+  replog:aio
+```
+
+Or with [docker-compose.aio.yml](../docker-compose.aio.yml):
+
+```bash
+# Local
+npm run docker:aio:up
+
+# Production HTTPS
+DOMAIN=fit.example.com docker compose -f docker-compose.aio.yml up -d --build
+```
+
+Behind an existing reverse proxy (Nginx / Traefik / Cloudflare Tunnel / ngrok):
+
+```bash
+docker run -d --name replog \
+  -p 127.0.0.1:8080:80 \
+  -v replog_data:/data \
+  -e DOMAIN=fit.example.com \
+  -e PUBLIC_SCHEME=https \
+  -e SITE_ADDRESS=:80 \
+  replog:aio
+```
+
+---
+
+## Quick Start B — Linux Installer (`install.sh`, with or without Docker)
+
+On Ubuntu/Debian, [scripts/install.sh](../scripts/install.sh) installs RepLog in either **Single-Container Docker AIO** or **Native Linux without Docker** (`systemd` + PostgreSQL 17 + Node.js 24 + Caddy) and installs the `/usr/local/bin/replog` management CLI:
+
+```bash
+# Interactive installer (from a cloned repo)
+sudo bash scripts/install.sh
+
+# Non-interactive: bare-metal Linux WITHOUT Docker
+sudo bash scripts/install.sh --mode native --domain fit.example.com --yes
+
+# Non-interactive: single-container Docker AIO
+sudo bash scripts/install.sh --mode docker-aio --domain fit.example.com --yes
+
+# Via curl (interactive or non-interactive)
+curl -fsSL https://raw.githubusercontent.com/SilviuCristian45/nova4/main/scripts/install.sh | sudo bash
+
+# Via curl (non-interactive native Linux WITHOUT Docker)
+curl -fsSL https://raw.githubusercontent.com/SilviuCristian45/nova4/main/scripts/install.sh \
+  | sudo bash -s -- --mode native --domain fit.example.com --yes
+
+# Via curl (non-interactive single-container Docker AIO)
+curl -fsSL https://raw.githubusercontent.com/SilviuCristian45/nova4/main/scripts/install.sh \
+  | sudo bash -s -- --mode docker-aio --domain fit.example.com --yes
+```
+
+After installation, manage RepLog with `/usr/local/bin/replog`:
+
+```bash
+sudo replog status      # service / container state
+sudo replog health      # PostgreSQL + API + Web + Caddy checks
+sudo replog logs        # live logs
+sudo replog backup      # creates pg_dump + encrypted storage + env archive
+sudo replog restore <archive.tar.gz>
+sudo replog update      # pulls updates, rebuilds/recreates, runs migrations
+```
+
+> **Android Mobile App (APK):** The mobile app source lives in **[SilviuCristian45/nova3](https://github.com/SilviuCristian45/nova3)**, with pre-built `.apk` downloads in **[nova4 Releases](https://github.com/SilviuCristian45/nova4/releases)** / **[nova3 Releases](https://github.com/SilviuCristian45/nova3/releases)** — point it to your self-hosted `https://DOMAIN` URL.
+
+---
+
+## Multi-Container Docker Compose (5 Services, S3/MinIO)
 
 One `docker-compose.yml` starts the entire self-hosted stack in **5 services**, with zero Supabase dependencies:
 

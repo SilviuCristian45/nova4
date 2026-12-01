@@ -1526,7 +1526,10 @@ export class CoachService {
   // Weekly Check-ins + Check-in Photos
   // =========================================================================
 
-  private isEncryptedPhotoMode(): boolean {
+  private usesApiPhotoProxy(): boolean {
+    if (typeof this.storage.usesDirectApiProxy === "function") {
+      return this.storage.usesDirectApiProxy();
+    }
     return typeof this.storage.isPhotoEncryptionEnabled === "function" && this.storage.isPhotoEncryptionEnabled();
   }
 
@@ -1534,7 +1537,7 @@ export class CoachService {
     const id = randomUUID().toLowerCase();
     const path = checkinPhotoPath(clientId, id);
 
-    if (this.isEncryptedPhotoMode()) {
+    if (this.usesApiPhotoProxy()) {
       return {
         id,
         path,
@@ -1756,9 +1759,9 @@ export class CoachService {
   }
 
   private async attachCheckinPhotoUrls(rows: WeeklyCheckinEntity[]) {
-    const encryptedMode = this.isEncryptedPhotoMode();
+    const proxyMode = this.usesApiPhotoProxy();
     const paths: string[] = [];
-    if (!encryptedMode) {
+    if (!proxyMode) {
       for (const r of rows) {
         if (r.photoFrontPath) paths.push(r.photoFrontPath);
         if (r.photoBackPath) paths.push(r.photoBackPath);
@@ -1767,7 +1770,7 @@ export class CoachService {
     }
 
     const signed =
-      !encryptedMode && paths.length > 0
+      !proxyMode && paths.length > 0
         ? await this.storage.createPresignedDownloadUrls(this.storage.getCheckinPhotosBucket(), paths, 600)
         : new Map<string, string>();
 
@@ -1787,7 +1790,7 @@ export class CoachService {
       photoFrontPath: r.photoFrontPath ?? null,
       photoBackPath: r.photoBackPath ?? null,
       photoSidePath: r.photoSidePath ?? null,
-      photoUrls: encryptedMode
+      photoUrls: proxyMode
         ? {
             ...(r.photoFrontPath ? { front: `/api/v1/checkins/weekly/${r.id}/photo/front` } : {}),
             ...(r.photoBackPath ? { back: `/api/v1/checkins/weekly/${r.id}/photo/back` } : {}),

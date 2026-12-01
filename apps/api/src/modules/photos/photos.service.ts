@@ -27,6 +27,13 @@ export class PhotosService {
     return typeof this.storage.isPhotoEncryptionEnabled === "function" && this.storage.isPhotoEncryptionEnabled();
   }
 
+  private usesApiProxy(): boolean {
+    if (typeof this.storage.usesDirectApiProxy === "function") {
+      return this.storage.usesDirectApiProxy();
+    }
+    return this.isEncryptedMode();
+  }
+
   async requestUploadUrl(userId: string, dto: RequestPhotoUploadDto) {
     const count = await this.photosRepo.count({ where: { userId } });
     if (count >= PHOTO_MAX_PER_USER) {
@@ -36,7 +43,7 @@ export class PhotosService {
     const id = dto.id ? dto.id.toLowerCase() : randomUUID().toLowerCase();
     const path = photoPath(userId, id);
 
-    if (this.isEncryptedMode()) {
+    if (this.usesApiProxy()) {
       return {
         id,
         path,
@@ -97,9 +104,9 @@ export class PhotosService {
       order: { takenOn: "DESC", createdAt: "DESC" },
     });
 
-    const encryptedMode = this.isEncryptedMode();
+    const proxyMode = this.usesApiProxy();
     const bucket = this.storage.getProgressPhotosBucket();
-    const signedByPath = encryptedMode
+    const signedByPath = proxyMode
       ? new Map<string, string>()
       : await this.storage.createPresignedDownloadUrls(
           bucket,
@@ -115,7 +122,7 @@ export class PhotosService {
       path: row.path,
       sizeBytes: row.sizeBytes,
       createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),
-      url: encryptedMode ? `/api/v1/photos/${row.id}/file` : (signedByPath.get(row.path) ?? null),
+      url: proxyMode ? `/api/v1/photos/${row.id}/file` : (signedByPath.get(row.path) ?? null),
     }));
   }
 
@@ -163,7 +170,7 @@ export class PhotosService {
         sizeBytes: verifiedSize,
       });
       const saved = await this.photosRepo.save(entity);
-      const url = encryptedMode
+      const url = this.usesApiProxy()
         ? `/api/v1/photos/${saved.id}/file`
         : await this.storage.createPresignedDownloadUrl(bucket, saved.path, 600);
 
@@ -211,9 +218,9 @@ export class PhotosService {
     }
 
     const saved = await this.photosRepo.save(existing);
-    const encryptedMode = this.isEncryptedMode();
+    const proxyMode = this.usesApiProxy();
     const bucket = this.storage.getProgressPhotosBucket();
-    const url = encryptedMode
+    const url = proxyMode
       ? `/api/v1/photos/${saved.id}/file`
       : await this.storage.createPresignedDownloadUrl(bucket, saved.path, 600);
 

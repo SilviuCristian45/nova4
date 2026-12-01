@@ -28,6 +28,11 @@
     "docker:local:reset": "node scripts/local-docker.mjs down --reset",
     "docker:local:logs": "node scripts/local-docker.mjs logs",
     "docker:local:ps": "node scripts/local-docker.mjs ps",
+    "docker:ngrok": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ngrok-tunnel.ps1",
+    "docker:ngrok:sh": "bash scripts/ngrok-tunnel.sh",
+    "docker:aio:up": "docker compose -f docker-compose.aio.yml up -d --build",
+    "docker:aio:down": "docker compose -f docker-compose.aio.yml down",
+    "docker:aio:logs": "docker compose -f docker-compose.aio.yml logs -f",
     "vps:build": "node scripts/vps-build.mjs",
     "vps:deploy": "node scripts/vps-deploy.mjs",
     "vps:release": "node scripts/vps-deploy.mjs --build"
