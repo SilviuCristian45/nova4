@@ -90,7 +90,83 @@ sudo replog restore <archive.tar.gz>
 sudo replog update      # pulls updates, rebuilds/recreates, runs migrations
 ```
 
-> **Android Mobile App (APK):** The mobile app source lives in **[SilviuCristian45/nova3](https://github.com/SilviuCristian45/nova3)**, with pre-built `.apk` downloads in **[nova4 Releases](https://github.com/SilviuCristian45/nova4/releases)** / **[nova3 Releases](https://github.com/SilviuCristian45/nova3/releases)** — point it to your self-hosted `https://DOMAIN` URL.
+> **Android Mobile App (APK):** The mobile app source lives in **[SilviuCristian45/nova3](https://github.com/SilviuCristian45/nova3)**, with pre-built `.apk` downloads in **[nova4 Releases](https://github.com/SilviuCristian45/nova4/releases)** / **[nova3 Releases](https://github.com/SilviuCristian45/nova3/releases)**. See the mobile setup & sync guide right below.
+
+---
+
+## Connecting the Android App (`nova3`) & Mobile Sync
+
+Because Android blocks cleartext `http://` traffic by default in release builds (and rejects self-signed certificates), your phone needs a **trusted `https://` URL** to log in and sync with RepLog. You do **not** need `ngrok` — use one of the permanent options below depending on where RepLog runs.
+
+### 1. VPS with a Domain or Free DuckDNS (Easiest Public HTTPS)
+
+1. Point a DNS `A` record (`fit.example.com` or a free `myreplog.duckdns.org` subdomain) to your server's public IPv4 address.
+2. Open TCP ports `80` and `443` in your firewall.
+3. Install/start RepLog with `DOMAIN=fit.example.com` (Caddy automatically provisions and renews a trusted Let's Encrypt TLS certificate).
+4. Use `https://fit.example.com` in the Android app.
+
+### 2. Home PC / Home Server with Tailscale (Best Private Setup — No Domain, No Open Ports)
+
+If you host RepLog at home (on a PC, mini-PC, or Raspberry Pi) and do not want to buy a domain or forward router ports:
+
+1. Install **Tailscale** on your server/PC and on your Android phone, signed into the same Tailscale account, and enable **MagicDNS + HTTPS Certificates** in the Tailscale admin console.
+2. Start RepLog accepting local HTTP on port `80` (or `8080`) with your Tailscale hostname as `DOMAIN`:
+   ```bash
+   docker run -d --name replog \
+     -p 127.0.0.1:8080:80 \
+     -v replog_data:/data \
+     -e DOMAIN=my-server.tailnet-name.ts.net \
+     -e PUBLIC_SCHEME=https \
+     -e SITE_ADDRESS=:80 \
+     -e COOKIE_SECURE=true \
+     replog:aio
+   ```
+3. Expose it with a real Let's Encrypt HTTPS certificate via Tailscale Serve:
+   ```bash
+   tailscale serve --bg http://127.0.0.1:8080
+   ```
+4. In the Android app, enter `https://my-server.tailnet-name.ts.net`. It works on both Wi-Fi and mobile data, and only your own Tailscale devices can reach it.
+
+### 3. Home Server with Cloudflare Tunnel (Own Domain, No Open Ports)
+
+If you own a domain on Cloudflare and host RepLog at home without port forwarding:
+
+1. Start RepLog on loopback with `DOMAIN=fit.example.com`, `PUBLIC_SCHEME=https`, `SITE_ADDRESS=:80`, `COOKIE_SECURE=true` (e.g. `-p 127.0.0.1:8080:80`).
+2. Configure `cloudflared` to route `https://fit.example.com` → `http://127.0.0.1:8080`.
+3. Use `https://fit.example.com` in the Android app.
+
+### 4. Local Wi-Fi IP Only (`http://192.168.x.x` — LAN / Dev Only)
+
+To reach RepLog by your computer's local LAN IP (e.g. `192.168.1.50`) from another device on the same Wi-Fi:
+
+1. Find your server's LAN IP (`ipconfig` on Windows, `hostname -I` on Linux).
+2. Start RepLog with `SITE_ADDRESS=:80` so Caddy accepts requests addressed to the IP (not only `localhost`):
+   ```bash
+   docker run -d --name replog \
+     -p 80:80 \
+     -v replog_data:/data \
+     -e DOMAIN=192.168.1.50 \
+     -e PUBLIC_SCHEME=http \
+     -e SITE_ADDRESS=:80 \
+     -e COOKIE_SECURE=false \
+     replog:aio
+   ```
+3. Allow inbound TCP port `80` in your host firewall for your local network.
+4. **Important:** Standard Android release APKs block plain `http://` connections. If the mobile app refuses `http://192.168.x.x`, use **Tailscale (#2)**, **Cloudflare Tunnel (#3)**, or a **domain + Caddy HTTPS (#1)** instead (`ngrok` via `npm run docker:ngrok` is only intended for quick temporary testing).
+
+### How to Verify & Run Sync in the Android App
+
+1. **Test connectivity from your phone's browser first:** open `<YOUR_SERVER_URL>/api/v1/health`. You must see:
+   ```json
+   {"status":"ok","timestamp":"..."}
+   ```
+   If this does not load in the phone browser, fix DNS / firewall / Tailscale before configuring the app.
+2. **Create or verify your account:** register on `<YOUR_SERVER_URL>/register` (or directly from the mobile app if `DISABLE_SIGNUP=false`).
+3. **Configure the mobile app:** open RepLog on Android, paste your base server URL (e.g. `https://fit.example.com` — no trailing `/api/v1`), and sign in.
+4. **Sync flow:**
+   - The first sync runs an initial full pull (`GET /api/v1/sync/pull?cursor=0`) to populate your workouts, exercises, nutrition logs, metrics, and check-ins on the phone.
+   - Offline edits made on your phone are queued locally and pushed idempotently (`POST /api/v1/sync/push`) with last-write-wins conflict resolution, followed by an incremental pull (`GET /api/v1/sync/pull?cursor=<last_cursor>`).
+   - Both the Web PWA and the Android app share the exact same PostgreSQL database and encrypted photo storage.
 
 ---
 

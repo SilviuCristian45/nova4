@@ -80,15 +80,31 @@ npm run docker:aio:down    # stop container (keeps replog_data volume)
 
 For production deployments that prefer separate containers and S3/MinIO/R2 object storage (`postgres`, `minio`, `api`, `web`, `caddy`), see [docker-compose.yml](./docker-compose.yml), **[docs/self-hosting.md](./docs/self-hosting.md)**, and **[docs/vps-deploy.md](./docs/vps-deploy.md)** (1 GiB RAM low-memory VPS guide).
 
-## Android App (APK) & Releases
+## Android App (APK) & Mobile Sync
 
 The RepLog mobile companion app is developed in **[SilviuCristian45/nova3](https://github.com/SilviuCristian45/nova3)**. Pre-built Android **`.apk`** builds are published under **[nova4 Releases](https://github.com/SilviuCristian45/nova4/releases)** (and **[nova3 Releases](https://github.com/SilviuCristian45/nova3/releases)**).
 
-1. Open **[Releases](https://github.com/SilviuCristian45/nova4/releases)** on your Android device and download the latest `*.apk` asset (source code: **[nova3](https://github.com/SilviuCristian45/nova3)**).
-2. Tap the downloaded file to install (enable **Install unknown apps** for your browser/file manager if prompted).
-3. Launch the app and connect it to your self-hosted RepLog server URL (e.g. `https://fit.example.com`).
+### Installing & Connecting the APK
 
-> RepLog is also an **installable PWA** — on Android (Chrome) or iOS (Safari), you can open your self-hosted URL and use **Add to Home Screen** without installing an APK.
+1. Open **[Releases](https://github.com/SilviuCristian45/nova4/releases)** on your Android device and download the latest `*.apk` asset.
+2. Tap the downloaded file to install (enable **Install unknown apps** for your browser/file manager if prompted).
+3. Verify your server is reachable from your phone's browser by opening `<YOUR_SERVER_URL>/api/v1/health` (you should see `{"status":"ok",...}`).
+4. Open the RepLog Android app, enter your server URL (e.g. `https://fit.example.com`), sign in, and trigger sync (`GET /api/v1/sync/pull` + `POST /api/v1/sync/push`).
+
+### Choosing a Server URL for Mobile Sync (HTTPS without `ngrok`)
+
+Android requires a valid **`https://`** certificate for release apps (plain `http://192.168.x.x` is blocked by default on Android 9+). You do **not** need `ngrok` for real self-hosting — pick whichever fits your setup:
+
+| Setup | Recommended URL | How it gets valid HTTPS |
+| --- | --- | --- |
+| **VPS with a domain** (or free DuckDNS) | `https://fit.example.com` | **Automatic** — built-in Caddy issues a Let's Encrypt certificate on ports `80`/`443` |
+| **Home PC / Raspberry Pi (private, no open ports)** | `https://<host>.<tailnet>.ts.net` | **Tailscale Serve** (`tailscale serve --bg http://127.0.0.1:80`) — real HTTPS trusted by Android, accessible only on your devices |
+| **Home PC with your own domain (no open ports)** | `https://fit.example.com` | **Cloudflare Tunnel** (`cloudflared` → `http://127.0.0.1:80`) |
+| **Local Wi-Fi IP only** *(LAN testing)* | `http://192.168.x.x` | Run RepLog with `SITE_ADDRESS=:80 PUBLIC_SCHEME=http COOKIE_SECURE=false` (only works if your APK build allows cleartext HTTP) |
+
+Full step-by-step setup for IP/LAN, Tailscale, Cloudflare Tunnel, and mobile sync troubleshooting: **[docs/self-hosting.md#connecting-the-android-app-nova3--mobile-sync](./docs/self-hosting.md#connecting-the-android-app-nova3--mobile-sync)**.
+
+> RepLog is also an **installable PWA** — on Android (Chrome) or iOS (Safari), you can open your self-hosted HTTPS URL and use **Add to Home Screen** without installing an APK.
 
 ## Local Development
 
