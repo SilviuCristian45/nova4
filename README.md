@@ -91,18 +91,18 @@ The RepLog mobile companion app is developed in **[SilviuCristian45/nova3](https
 3. Verify your server is reachable from your phone's browser by opening `<YOUR_SERVER_URL>/api/v1/health` (you should see `{"status":"ok",...}`).
 4. Open the RepLog Android app, enter your server URL (e.g. `https://fit.example.com`), sign in, and trigger sync (`GET /api/v1/sync/pull` + `POST /api/v1/sync/push`).
 
-### Choosing a Server URL for Mobile Sync (HTTPS without `ngrok`)
+### Choosing a Server URL for Mobile Sync (No `ngrok` Required)
 
-Android requires a valid **`https://`** certificate for release apps (plain `http://192.168.x.x` is blocked by default on Android 9+). You do **not** need `ngrok` for real self-hosting — pick whichever fits your setup:
+The release APK allows **both** local LAN `http://192.168.x.x` (no domain or HTTPS needed when syncing at home on Wi-Fi) and `https://` for syncing from anywhere:
 
-| Setup | Recommended URL | How it gets valid HTTPS |
+| Setup | Recommended URL | Requirements |
 | --- | --- | --- |
-| **VPS with a domain** (or free DuckDNS) | `https://fit.example.com` | **Automatic** — built-in Caddy issues a Let's Encrypt certificate on ports `80`/`443` |
-| **Home PC / Raspberry Pi (private, no open ports)** | `https://<host>.<tailnet>.ts.net` | **Tailscale Serve** (`tailscale serve --bg http://127.0.0.1:80`) — real HTTPS trusted by Android, accessible only on your devices |
-| **Home PC with your own domain (no open ports)** | `https://fit.example.com` | **Cloudflare Tunnel** (`cloudflared` → `http://127.0.0.1:80`) |
-| **Local Wi-Fi IP only** *(LAN testing)* | `http://192.168.x.x` | Run RepLog with `SITE_ADDRESS=:80 PUBLIC_SCHEME=http COOKIE_SECURE=false` (only works if your APK build allows cleartext HTTP) |
+| **Home Wi-Fi only (no domain, no HTTPS)** | `http://192.168.x.x` | Log offline at the gym, sync when back on home Wi-Fi. Start RepLog with `SITE_ADDRESS=:80 PUBLIC_SCHEME=http COOKIE_SECURE=false` |
+| **Home PC / Raspberry Pi — sync from anywhere (no domain, no open ports)** | `https://<host>.<tailnet>.ts.net` | **Tailscale Serve** (`tailscale serve --bg http://127.0.0.1:8080`) — free private HTTPS accessible only on your devices |
+| **VPS with a domain** (or free DuckDNS) | `https://fit.example.com` | **Automatic HTTPS** — built-in Caddy issues a Let's Encrypt certificate on ports `80`/`443` |
+| **Home PC with your own domain (no open ports)** | `https://fit.example.com` | **Cloudflare Tunnel** (`cloudflared` → `http://127.0.0.1:8080`) |
 
-Full step-by-step setup for IP/LAN, Tailscale, Cloudflare Tunnel, and mobile sync troubleshooting: **[docs/self-hosting.md#connecting-the-android-app-nova3--mobile-sync](./docs/self-hosting.md#connecting-the-android-app-nova3--mobile-sync)**.
+Full step-by-step setup for local LAN IP, Tailscale, Cloudflare Tunnel, and mobile sync troubleshooting: **[docs/self-hosting.md#connecting-the-android-app-nova3--mobile-sync](./docs/self-hosting.md#connecting-the-android-app-nova3--mobile-sync)**.
 
 > RepLog is also an **installable PWA** — on Android (Chrome) or iOS (Safari), you can open your self-hosted HTTPS URL and use **Add to Home Screen** without installing an APK.
 
