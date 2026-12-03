@@ -4,6 +4,14 @@ import withPWAInit from "@ducanh2912/next-pwa";
 
 const isDev = process.env.NODE_ENV === "development";
 const internalApiUrl = (process.env.INTERNAL_API_URL?.trim() || "http://localhost:4000").replace(/\/+$/, "");
+const cacheMaxMemoryMb = Number(process.env.NEXT_CACHE_MAX_MEMORY_MB);
+const cacheMaxMemorySize =
+  process.env.NEXT_CACHE_MAX_MEMORY_MB !== undefined &&
+  process.env.NEXT_CACHE_MAX_MEMORY_MB !== "" &&
+  Number.isFinite(cacheMaxMemoryMb) &&
+  cacheMaxMemoryMb >= 0
+    ? Math.round(cacheMaxMemoryMb * 1024 * 1024)
+    : undefined;
 
 const withPWA = withPWAInit({
   dest: "public",
@@ -36,6 +44,7 @@ const nextConfig: NextConfig = {
   // Self-contained server for the Docker image (see Dockerfile); ignored by Vercel.
   output: "standalone",
   outputFileTracingRoot: path.join(__dirname, "../../"),
+  ...(cacheMaxMemorySize !== undefined ? { cacheMaxMemorySize } : {}),
   transpilePackages: ["@replog/shared"],
   turbopack: {},
   allowedDevOrigins: ["192.168.88.158", "unburned-unbargained-marsha.ngrok-free.dev"],

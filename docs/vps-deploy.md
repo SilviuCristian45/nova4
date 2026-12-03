@@ -1,5 +1,7 @@
 # Ghid de Deploy pe VPS cu Imagini Pre-Built (Build pe PC → `docker load`)
 
+> **Vrei varianta fără Docker, și mai ușoară (~190–310 MiB RAM total, fără MinIO și fără Docker daemon)?** Vezi **[docs/vps-lite-deploy.md](./vps-lite-deploy.md)** (`npm run vps:lite:setup` + `npm run vps:lite:release`).
+
 Acest ghid descrie fluxul complet de build local pe PC și deploy pe un VPS cu resurse limitate (de ex. **1 GiB RAM + 2–4 GiB Swap**, cum este Oracle Cloud Free Tier `VM.Standard.E2.1.Micro`), **fără să rulezi `docker compose build` pe VPS** și **fără să clonezi codul sursă pe VPS**.
 
 ---

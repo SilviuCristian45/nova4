@@ -14,8 +14,12 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   const port = Number(config.get<string>("PORT") ?? 4000);
-  await app.listen(port);
-  Logger.log(`RepLog API listening on http://localhost:${port}/api/v1 (Swagger: /api/docs)`, "Bootstrap");
+  const host = config.get<string>("HOST")?.trim();
+  await (host ? app.listen(port, host) : app.listen(port));
+  Logger.log(
+    `RepLog API listening on http://${host || "localhost"}:${port}/api/v1 (Swagger: /api/docs)`,
+    "Bootstrap",
+  );
 }
 
 bootstrap();

@@ -1,12 +1,13 @@
 # Self-hosting RepLog
 
-RepLog supports **three self-hosting modes**, all with zero Supabase dependencies:
+RepLog supports **four self-hosting modes**, all with zero Supabase dependencies:
 
 | Mode | Best for | Components |
 | --- | --- | --- |
-| **1. Single-Container Docker (All-in-One)** | Easiest setup anywhere (`Dockerfile.aio`) | 1 container (PostgreSQL 17 + API with encrypted local disk storage + Next.js Web + Caddy) + 1 volume (`/data`) |
-| **2. Linux Installer (`scripts/install.sh`) — Native (No Docker) or Docker AIO** | VPS / Ubuntu / Debian users wanting 1-command setup + `replog` CLI | Native `systemd` (`replog-api`, `replog-web`) + PostgreSQL 17 + Node.js 24 + Caddy (or single-container Docker AIO) |
-| **3. Multi-Container Docker Compose (`docker-compose.yml`)** | Production setups wanting S3/MinIO/R2 separation | 5 services (`postgres`, `minio`, `api`, `web`, `caddy`) |
+| **1. Ultra-Lightweight Native VPS (`native-lite` — Zero Docker)** | **1 GiB RAM VPSes** (e.g. Oracle Cloud `VM.Standard.E2.1.Micro`) — builds locally on PC, zero Docker, ~190–310 MiB RSS | `systemd` (`replog-api`, `replog-web`) + tuned PostgreSQL 17 + Node 24 + Caddy (static offload) + encrypted local disk storage. Guide: **[docs/vps-lite-deploy.md](./vps-lite-deploy.md)** |
+| **2. Single-Container Docker (All-in-One)** | Easiest Docker setup anywhere (`Dockerfile.aio`) | 1 container (PostgreSQL 17 + API with encrypted local disk storage + Next.js Web + Caddy) + 1 volume (`/data`) |
+| **3. Linux Installer (`scripts/install.sh`) — Native or Docker AIO** | 2+ GiB RAM Ubuntu/Debian servers wanting 1-command on-host build + `replog` CLI | Native `systemd` (`replog-api`, `replog-web`) + PostgreSQL 17 + Node.js 24 + Caddy (or single-container Docker AIO) |
+| **4. Multi-Container Docker Compose (`docker-compose.yml`)** | Production setups wanting S3/MinIO/R2 separation | 5 services (`postgres`, `minio`, `api`, `web`, `caddy`) |
 
 ---
 

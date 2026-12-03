@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # RepLog Self-Hosting Management CLI (installed at /usr/local/bin/replog)
-# Supports both installation modes created by scripts/install.sh:
-#   - docker-aio (single-container Docker All-in-One)
-#   - native     (bare-metal Linux systemd + PostgreSQL + Caddy, zero Docker)
+# Supports all installation modes:
+#   - docker-aio  (single-container Docker All-in-One)
+#   - native      (bare-metal Linux systemd + PostgreSQL + Caddy, built locally on host)
+#   - native-lite (ultra-lightweight bare-metal Linux, zero Docker, prebuilt atomic releases)
 #
 # Usage:
 #   replog <command> [args...]
@@ -10,12 +11,14 @@
 # Commands:
 #   status                  Show installation info and service/container status
 #   health                  Run PostgreSQL, API, Web, and Caddy healthchecks
+#   mem                     Show real per-service RAM usage and host free -h
 #   logs [api|web|caddy]    Follow service or container logs
 #   restart                 Restart RepLog services
 #   stop                    Stop RepLog services
 #   start                   Start RepLog services
 #   backup [output-dir]     Create a full backup (pg_dump + encrypted storage + env)
 #   restore <archive.tgz>   Restore from a backup archive created by 'replog backup'
+#   rollback                [native-lite] Switch back to the previous release atomically
 #   update                  Pull latest image/code and apply updates cleanly
 #   uninstall [--purge]     Remove RepLog services (keeps data unless --purge is passed)
 #   help                    Show this help message
@@ -37,7 +40,7 @@ fail() { printf "  %s[FAIL]%s %s\n" "$C_RED" "$C_RESET" "$1" >&2; }
 info() { printf "  %s[INFO]%s %s\n" "$C_GRAY" "$C_RESET" "$1"; }
 
 usage() {
-  sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 require_root() {
@@ -64,6 +67,8 @@ load_config() {
   DATA_DIR="${DATA_DIR:-/var/lib/replog}"
   ENV_FILE="${ENV_FILE:-/etc/replog/env}"
   REPO_DIR="${REPO_DIR:-/opt/replog/src}"
+  RELEASES_DIR="${RELEASES_DIR:-/opt/replog/releases}"
+  CURRENT_LINK="${CURRENT_LINK:-/opt/replog/current}"
   IMAGE_NAME="${IMAGE_NAME:-replog:aio}"
   USE_CADDY="${USE_CADDY:-1}"
 }
@@ -74,6 +79,11 @@ cmd_status() {
   info "URL:         ${PUBLIC_SCHEME}://${DOMAIN}"
   info "Mode:        $INSTALL_MODE"
   info "Data dir:    $DATA_DIR"
+  if [[ "$INSTALL_MODE" == "native-lite" ]]; then
+    local active_rel
+    active_rel="$(readlink -f "$CURRENT_LINK" 2>/dev/null || echo "none")"
+    info "Release:     $(basename "$active_rel")"
+  fi
 
   if [[ "$INSTALL_MODE" == "docker-aio" ]]; then
     docker ps -a --filter "name=^/${CONTAINER_NAME}$" --format "table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}"
@@ -168,6 +178,77 @@ cmd_health() {
     exit 1
   fi
   ok "All RepLog healthchecks passed."
+}
+
+cmd_mem() {
+  load_config
+  step "RepLog Memory Usage ($INSTALL_MODE)"
+  if [[ "$INSTALL_MODE" == "docker-aio" ]]; then
+    docker stats --no-stream "$CONTAINER_NAME"
+  else
+    local units=(postgresql replog-api replog-web)
+    [[ "$USE_CADDY" == "1" ]] && units+=(caddy)
+    printf "  %-16s %-10s %-12s %s\n" "SERVICE" "STATE" "CGROUP_MEM" "RSS_SUM"
+    for unit in "${units[@]}"; do
+      local state mem_bytes mem_fmt rss_kb rss_fmt
+      state="$(systemctl is-active "$unit" 2>/dev/null || echo "inactive")"
+      mem_bytes="$(systemctl show "$unit" -p MemoryCurrent --value 2>/dev/null || echo "")"
+      if [[ "$mem_bytes" =~ ^[0-9]+$ && "$mem_bytes" -lt 18446744073709551615 ]]; then
+        mem_fmt="$(awk -v b="$mem_bytes" 'BEGIN { printf "%.1f MiB", b/1048576 }')"
+      else
+        mem_fmt="n/a"
+      fi
+      local pids=""
+      if [[ "$unit" == "postgresql" ]]; then
+        pids="$(pgrep -d, -u postgres 2>/dev/null || true)"
+      else
+        local main_pid
+        main_pid="$(systemctl show "$unit" -p MainPID --value 2>/dev/null || echo 0)"
+        [[ "$main_pid" =~ ^[1-9][0-9]*$ ]] && pids="$main_pid"
+      fi
+      if [[ -n "$pids" ]]; then
+        rss_kb="$(ps -o rss= -p "$pids" 2>/dev/null | awk '{s+=$1} END {print s+0}')"
+        rss_fmt="$(awk -v k="$rss_kb" 'BEGIN { printf "%.1f MiB", k/1024 }')"
+      else
+        rss_fmt="0.0 MiB"
+      fi
+      printf "  %-16s %-10s %-12s %s\n" "$unit" "$state" "$mem_fmt" "$rss_fmt"
+    done
+  fi
+  printf "\n"
+  free -h
+}
+
+cmd_rollback() {
+  require_root "rollback"
+  load_config
+  if [[ "$INSTALL_MODE" != "native-lite" ]]; then
+    fail "'replog rollback' is only available in 'native-lite' mode (current: $INSTALL_MODE)."
+    exit 1
+  fi
+
+  local current_real target_rel=""
+  current_real="$(readlink -f "$CURRENT_LINK" 2>/dev/null || true)"
+  mapfile -t all_releases < <(ls -1dt "${RELEASES_DIR}"/* 2>/dev/null || true)
+  for rel in "${all_releases[@]}"; do
+    if [[ "$rel" != "$current_real" && -d "$rel" ]]; then
+      target_rel="$rel"
+      break
+    fi
+  done
+
+  if [[ -z "$target_rel" ]]; then
+    fail "No previous release found in ${RELEASES_DIR} to roll back to."
+    exit 1
+  fi
+
+  step "Rolling back RepLog to $(basename "$target_rel")"
+  ln -sfn "$target_rel" "$CURRENT_LINK"
+  systemctl restart replog-api replog-web
+  [[ "$USE_CADDY" == "1" ]] && systemctl reload caddy 2>/dev/null || true
+  ok "Switched ${CURRENT_LINK} -> ${target_rel}"
+  sleep 3
+  cmd_health
 }
 
 cmd_logs() {
@@ -361,6 +442,13 @@ cmd_update() {
 
     docker "${run_args[@]}" "$IMAGE_NAME" >/dev/null
     ok "Recreated container '$CONTAINER_NAME' with updated image"
+  elif [[ "$INSTALL_MODE" == "native-lite" ]]; then
+    info "This VPS runs in 'native-lite' mode (zero building on VPS to protect 1 GiB RAM)."
+    info "To deploy an update, run from your PC:"
+    printf "\n    npm run vps:lite:release\n\n"
+    info "To revert to the previous release on this VPS, run:"
+    printf "    sudo replog rollback\n\n"
+    return 0
   else
     if [[ ! -d "$REPO_DIR/.git" ]]; then
       fail "Source repo not found at $REPO_DIR; cannot pull updates."
@@ -398,6 +486,7 @@ cmd_uninstall() {
   else
     systemctl disable --now replog-web replog-api >/dev/null 2>&1 || true
     rm -f /etc/systemd/system/replog-api.service /etc/systemd/system/replog-web.service
+    rm -f /etc/systemd/system/caddy.service.d/replog-lite.conf
     systemctl daemon-reload
     ok "Removed systemd services replog-api and replog-web"
   fi
@@ -420,12 +509,14 @@ main() {
   case "$cmd" in
     status)    cmd_status "$@" ;;
     health)    cmd_health "$@" ;;
+    mem)       cmd_mem "$@" ;;
     logs)      cmd_logs "$@" ;;
     start)     cmd_start "$@" ;;
     stop)      cmd_stop "$@" ;;
     restart)   cmd_restart "$@" ;;
     backup)    cmd_backup "$@" ;;
     restore)   cmd_restore "$@" ;;
+    rollback)  cmd_rollback "$@" ;;
     update)    cmd_update "$@" ;;
     uninstall) cmd_uninstall "$@" ;;
     help|-h|--help) usage ;;

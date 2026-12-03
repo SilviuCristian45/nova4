@@ -107,6 +107,16 @@ export function buildDataSourceOptions(databaseUrl?: string): DataSourceOptions 
     process.env.DATABASE_URL ??
     "postgres://postgres:postgres@localhost:5432/replog";
 
+  const poolMax = Number(process.env.DB_POOL_MAX);
+  const poolIdleMs = Number(process.env.DB_POOL_IDLE_MS);
+  const extra: Record<string, number> = {};
+  if (Number.isInteger(poolMax) && poolMax > 0) {
+    extra.max = poolMax;
+  }
+  if (Number.isInteger(poolIdleMs) && poolIdleMs > 0) {
+    extra.idleTimeoutMillis = poolIdleMs;
+  }
+
   return {
     type: "postgres",
     url,
@@ -115,6 +125,7 @@ export function buildDataSourceOptions(databaseUrl?: string): DataSourceOptions 
     migrationsRun: process.env.TYPEORM_MIGRATIONS_RUN !== "false",
     synchronize: false,
     logging: process.env.TYPEORM_LOGGING === "true",
+    ...(Object.keys(extra).length > 0 ? { extra } : {}),
   };
 }
 
