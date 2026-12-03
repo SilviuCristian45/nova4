@@ -4,6 +4,36 @@ Acest ghid descrie modul **`native-lite`** — cea mai ușoară variantă de rul
 
 ---
 
+## 0. Rezumat ultra-rapid (toți pașii din cap până în coadă)
+
+Dacă revii peste câteva luni și vrei doar comenzile exacte:
+
+```powershell
+# 1. Pe PC, în folderul proiectului (D:\nova4):
+git checkout feat/vps-lightweight-no-docker
+npm ci                                         # doar dacă nu ai deja node_modules
+Copy-Item .env.deploy.example .env.deploy      # completează VPS_HOST=ubuntu@<IP_VPS> și VPS_SSH_KEY
+
+# 2. O singură dată — pregătire VPS (Node 24 + PostgreSQL 17 + Caddy + tuning 1 GiB RAM):
+npm run vps:lite:setup -- --domain fit.example.com
+# (sau fără domeniu, doar pe IP HTTP):
+# npm run vps:lite:setup -- --domain <IP_VPS> --scheme http
+
+# 3. Primul deploy + orice update viitor (build pe PC fără Docker + upload + restart + healthcheck):
+npm run vps:lite:release
+
+# 4. Update rapid doar la UI (când ai modificat doar apps/web):
+node scripts/vps-lite-build.mjs --services web
+npm run vps:lite:deploy
+```
+
+După prima pornire:
+1. Deschide `https://<DOMAIN>/register` (sau `http://<IP_VPS>/register`) și creează-ți contul.
+2. *(Opțional)* Închide înregistrările publice pe VPS: `sudo nano /etc/replog/env` → `DISABLE_SIGNUP=true` → `sudo replog restart`.
+3. Verifică RAM-ul și starea serviciilor pe VPS: `sudo replog health && sudo replog mem`.
+
+---
+
 ## 1. De ce este mult mai ușor decât Docker sau `install.sh --mode native`?
 
 | Componentă | Docker Compose (5 servicii) | `install.sh --mode native` | **`native-lite` (acest ghid)** |
@@ -161,6 +191,56 @@ sudo replog restart
 ```
 
 La fel poți activa acolo opțional `USDA_API_KEY`, `SUPER_ADMIN_EMAILS` sau backup-ul automat Google Drive (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`).
+
+### Trecerea ulterioară de la IP (`http`) la domeniu cu HTTPS
+Dacă ai pornit inițial doar pe IP (`--scheme http`) și adaugi ulterior un domeniu (ex. `fit.example.com` sau un subdomeniu gratuit DuckDNS):
+1. Setează record-ul DNS `A` spre IP-ul VPS-ului și deschide porturile `80` și `443`.
+2. Pe VPS, actualizează în `/etc/replog/env`:
+   - `COOKIE_SECURE=true`
+   - `CORS_ORIGINS=https://fit.example.com`
+3. Rulează din nou setup-ul (păstrează baza de date și secretele existente, actualizează doar Caddy):
+   ```powershell
+   npm run vps:lite:setup -- --domain fit.example.com --scheme https
+   ```
+4. Repornește serviciile pe VPS: `sudo replog restart`.
+
+### Conectarea aplicației Android (`nova3`)
+1. Testează din browserul telefonului că `https://<DOMAIN>/api/v1/health` (sau `http://<IP_VPS>/api/v1/health`) răspunde cu `{"status":"ok",...}`.
+2. În aplicația Android, introdu URL-ul de bază (`https://<DOMAIN>`, fără `/api/v1` la final) și autentifică-te.
+
+### Backup pe PC & mutare pe alt VPS
+1. Creează backup complet pe VPS (baza PostgreSQL + pozele criptate + `/etc/replog/env`):
+   ```bash
+   sudo replog backup
+   ls -lh /var/lib/replog/backups/
+   ```
+2. Copiază backup-ul pe PC prin `scp` (într-un loc sigur — conține și cheile de criptare):
+   ```powershell
+   scp -i C:/Users/silvi/.ssh/oracle-vps.key ubuntu@<IP_VPS>:/var/lib/replog/backups/replog-backup-*.tar.gz ./
+   ```
+3. Pentru restaurare pe același VPS sau pe un VPS nou (după `vps:lite:setup` + `vps:lite:release`):
+   ```bash
+   sudo replog restore /cale/spre/replog-backup-YYYY-MM-DD-HHMMSS.tar.gz
+   ```
+
+### Unde sunt fișierele importante pe VPS (hartă rapidă)
+
+| Cale pe VPS | Ce conține |
+| --- | --- |
+| `/opt/replog/current` | Symlink către release-ul activ (`/opt/replog/releases/<timestamp>`) |
+| `/etc/replog/env` | Secrete și variabile de mediu API (`DATABASE_URL`, `JWT_ACCESS_SECRET`, `PHOTO_ENCRYPTION_KEY`, `DISABLE_SIGNUP`) |
+| `/etc/replog/install.conf` | Configurația citită de comanda `replog` |
+| `/var/lib/replog/storage` | Pozele de progres și check-in criptate AES-256-GCM |
+| `/var/lib/replog/backups` | Arhivele create de `sudo replog backup` |
+| `/etc/caddy/Caddyfile` | Configurația Caddy (HTTPS automat + `/_next/static/*` de pe disk) |
+| `/etc/postgresql/*/main/conf.d/99-replog-lite.conf` | Tuning low-RAM pentru PostgreSQL |
+| `/etc/systemd/system/replog-{api,web}.service` | Serviciile systemd cu limite `MemoryHigh`/`MemoryMax` |
+
+### Dacă vrei ulterior să aduci acest branch în `main`
+```powershell
+git checkout main
+git merge feat/vps-lightweight-no-docker
+```
 
 ---
 
