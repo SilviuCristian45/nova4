@@ -1,7 +1,7 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Patch, Post, Req, Res } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { Throttle } from "@nestjs/throttler";
+import { SkipThrottle, Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 import { AUTH_COOKIES, type AuthenticatedUser } from "../../common/auth/auth-user.type";
 import { CurrentUser } from "../../common/decorators/current-user.decorator";
@@ -111,6 +111,7 @@ export class AuthController {
     return { success: true };
   }
 
+  @SkipThrottle()
   @Get("me")
   @ApiBearerAuth()
   @ApiOperation({ summary: "Get the currently authenticated user, profile, and coach profile" })

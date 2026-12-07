@@ -85,7 +85,16 @@ export async function proxy(request: NextRequest) {
 
   const hasAccess = Boolean(request.cookies.get(AUTH_COOKIES.access)?.value);
   const hasRefresh = Boolean(request.cookies.get(AUTH_COOKIES.refresh)?.value);
+  const isPrefetch =
+    request.headers.get("next-router-prefetch") === "1" ||
+    request.headers.get("purpose") === "prefetch";
   const apiBase = `${getInternalApiUrl()}/api/v1`;
+
+  const forwardHeaders: Record<string, string> = {};
+  const xff = request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip");
+  if (xff) forwardHeaders["x-forwarded-for"] = xff;
+  const ua = request.headers.get("user-agent");
+  if (ua) forwardHeaders["user-agent"] = ua;
 
   let user: ApiAuthUser | null = null;
   let refreshedSetCookies: string[] = [];
@@ -93,20 +102,25 @@ export async function proxy(request: NextRequest) {
   if (hasAccess || hasRefresh) {
     const cookieHeader = buildRequestCookieHeader(request);
     try {
+      let shouldRefresh = !hasAccess && hasRefresh;
       if (hasAccess) {
         const meRes = await fetch(`${apiBase}/auth/me`, {
-          headers: { cookie: cookieHeader },
+          headers: { ...forwardHeaders, cookie: cookieHeader },
           cache: "no-store",
         });
         if (meRes.ok) {
           user = (await meRes.json()) as ApiAuthUser;
+        } else if (meRes.status === 401) {
+          shouldRefresh = hasRefresh;
         }
       }
 
-      if (!user && hasRefresh) {
+      // Never rotate refresh tokens on speculative Next.js Link prefetches (parallel prefetches would
+      // race on the same refresh token and trip reuse detection).
+      if (!user && shouldRefresh && !isPrefetch) {
         const refreshRes = await fetch(`${apiBase}/auth/refresh`, {
           method: "POST",
-          headers: { "Content-Type": "application/json", cookie: cookieHeader },
+          headers: { ...forwardHeaders, "Content-Type": "application/json", cookie: cookieHeader },
           body: "{}",
           cache: "no-store",
         });

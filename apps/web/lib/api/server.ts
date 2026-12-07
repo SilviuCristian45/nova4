@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers as nextHeaders } from "next/headers";
 import { getInternalApiUrl, getSetCookiesFromResponse, parseSetCookieHeader } from "./cookies";
 import { AUTH_COOKIES, ApiError, extractApiErrorMessage, type ApiAuthUser } from "./types";
 
@@ -71,6 +71,19 @@ export async function serverApiFetch(path: string, options: ServerApiOptions = {
 
   const makeInit = async (cookieOverride?: Map<string, string>): Promise<RequestInit> => {
     const initHeaders = new Headers(headers);
+    try {
+      const reqHeaders = await nextHeaders();
+      const xff = reqHeaders.get("x-forwarded-for") || reqHeaders.get("x-real-ip");
+      if (xff && !initHeaders.has("x-forwarded-for")) {
+        initHeaders.set("x-forwarded-for", xff);
+      }
+      const ua = reqHeaders.get("user-agent");
+      if (ua && !initHeaders.has("user-agent")) {
+        initHeaders.set("user-agent", ua);
+      }
+    } catch {
+      // Ignore outside request scope.
+    }
     if (forwardCookies) {
       const cookieHeader = await buildCookieHeader(cookieOverride);
       if (cookieHeader) initHeaders.set("cookie", cookieHeader);
