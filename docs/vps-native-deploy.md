@@ -82,7 +82,30 @@ La update:
 | `npm run vps:native:build` | Doar build + export `deploy-out/replog-native-bundle.tar.gz` |
 | `npm run vps:native:deploy` | Doar upload + deploy (folosește arhiva deja construită) |
 | `npm run vps:native:release` | Build + upload + deploy/bootstrap complet |
+| `npm run vps:migrate:docker -- --dry-run` | Verifică migrarea completă Docker/MinIO → VPS fără să modifice VPS-ul |
+| `npm run vps:migrate:docker` | Migrează complet PostgreSQL + pozele MinIO (re-criptate) pe VPS nativ |
 | `node scripts/vps-native-deploy.mjs --dry-run` | Afișează comenzile exacte `ssh`/`scp` fără să atingă VPS-ul |
+
+## Migrare completă din Docker (PostgreSQL + MinIO) spre VPS nativ
+
+Scriptul `scripts/vps-migrate-from-docker.mjs` mută **toată baza PostgreSQL** (toți userii, antrenamentele, mesele, check-in-urile, coaching, planuri, săli) + **toate pozele din MinIO** (`progress-photos` și `checkin-photos`):
+
+- Sanitizează automat dump-ul PostgreSQL 17 pentru PostgreSQL 12+ (Ubuntu 20.04).
+- Decriptează pozele din MinIO cu `PHOTO_ENCRYPTION_KEY`-ul sursă și le re-criptează cu cheia VPS-ului țintă (`/var/lib/replog/storage`).
+- Face automat `sudo replog backup /var/lib/replog/backups` pe VPS **înainte** de restaurare.
+- Parolele `$argon2id$` din Docker (Node 24) funcționează direct pe VPS (Node 22) via fallback `hash-wasm` și se actualizează transparent la `$scrypt$` la primul login.
+- Nu atinge Caddy sau celelalte servicii de pe VPS.
+
+```bash
+# 1. Dry-run (inspectează Docker-ul local și VPS-ul din .env.deploy fără modificări)
+npm run vps:migrate:docker -- --dry-run
+
+# 2. Migrare efectivă din Docker local (ex. replog-local) spre VPS-ul din .env.deploy
+npm run vps:migrate:docker -- --compose-project replog-local
+
+# 3. Migrare din Docker care rulează pe un ALT server via SSH
+npm run vps:migrate:docker -- --source-ssh root@vechiul-server --target-host oracle
+```
 
 | Comandă (pe VPS) | Efect |
 | --- | --- |

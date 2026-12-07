@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import * as nodeCrypto from "node:crypto";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import * as bcrypt from "bcryptjs";
+import { argon2id as wasmArgon2id } from "hash-wasm";
 
 type Argon2Parameters = {
   message: string | Buffer;
@@ -23,14 +24,25 @@ function getArgon2Fn(): NodeArgon2Fn | undefined {
   return typeof fn === "function" ? fn : undefined;
 }
 
-function argon2Async(parameters: Argon2Parameters): Promise<Buffer> {
+async function argon2Async(parameters: Argon2Parameters): Promise<Buffer> {
   const fn = getArgon2Fn();
-  if (!fn) {
-    return Promise.reject(new Error("Node.js 24+ crypto.argon2 is required"));
+  if (fn) {
+    return new Promise<Buffer>((resolve, reject) => {
+      fn("argon2id", parameters, (err, derived) => (err ? reject(err) : resolve(derived)));
+    });
   }
-  return new Promise<Buffer>((resolve, reject) => {
-    fn("argon2id", parameters, (err, derived) => (err ? reject(err) : resolve(derived)));
+  // Fallback for Node.js <24 (e.g. Node 22 on Ubuntu 20.04 VPS): verify migrated Docker
+  // Argon2id hashes via pure WASM without native compilation or glibc mismatches.
+  const derived = await wasmArgon2id({
+    password: parameters.message,
+    salt: parameters.nonce,
+    parallelism: parameters.parallelism,
+    iterations: parameters.passes,
+    memorySize: parameters.memory,
+    hashLength: parameters.tagLength,
+    outputType: "binary",
   });
+  return Buffer.from(derived);
 }
 
 function scryptAsync(
@@ -237,7 +249,8 @@ export class PasswordService {
     const valid = derived.length === expected.length && timingSafeEqual(derived, expected);
     const needsRehash =
       valid &&
-      (memory < ARGON2_PARAMS.memory ||
+      (!getArgon2Fn() ||
+        memory < ARGON2_PARAMS.memory ||
         passes < ARGON2_PARAMS.passes ||
         parallelism !== ARGON2_PARAMS.parallelism ||
         expected.length !== ARGON2_PARAMS.tagLength);

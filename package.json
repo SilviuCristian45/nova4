@@ -38,6 +38,7 @@
     "vps:release": "node scripts/vps-deploy.mjs --build",
     "vps:native:build": "node scripts/vps-native-build.mjs",
     "vps:native:deploy": "node scripts/vps-native-deploy.mjs",
-    "vps:native:release": "node scripts/vps-native-deploy.mjs --build"
+    "vps:native:release": "node scripts/vps-native-deploy.mjs --build",
+    "vps:migrate:docker": "node scripts/vps-migrate-from-docker.mjs"
   }
 }
