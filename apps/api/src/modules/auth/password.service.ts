@@ -18,13 +18,31 @@ type NodeArgon2Fn = (
   callback: (err: Error | null, derivedKey: Buffer) => void,
 ) => void;
 
-function argon2Async(parameters: Argon2Parameters): Promise<Buffer> {
+function getArgon2Fn(): NodeArgon2Fn | undefined {
   const fn = (nodeCrypto as unknown as { argon2?: NodeArgon2Fn }).argon2;
-  if (typeof fn !== "function") {
+  return typeof fn === "function" ? fn : undefined;
+}
+
+function argon2Async(parameters: Argon2Parameters): Promise<Buffer> {
+  const fn = getArgon2Fn();
+  if (!fn) {
     return Promise.reject(new Error("Node.js 24+ crypto.argon2 is required"));
   }
   return new Promise<Buffer>((resolve, reject) => {
     fn("argon2id", parameters, (err, derived) => (err ? reject(err) : resolve(derived)));
+  });
+}
+
+function scryptAsync(
+  password: string,
+  salt: Buffer,
+  keylen: number,
+  options: { N: number; r: number; p: number; maxmem: number },
+): Promise<Buffer> {
+  return new Promise<Buffer>((resolve, reject) => {
+    nodeCrypto.scrypt(password, salt, keylen, options, (err, derived) =>
+      err ? reject(err) : resolve(derived),
+    );
   });
 }
 
@@ -34,6 +52,16 @@ const ARGON2_PARAMS = {
   passes: 3,
   parallelism: 1,
   tagLength: 32,
+} as const;
+
+// OWASP-aligned scrypt fallback for Node.js 22 hosts where crypto.argon2 is unavailable
+// (N=16384, r=8, p=1 => 16 MiB memory, well suited for 1 GB RAM VPS hosts).
+const SCRYPT_PARAMS = {
+  N: 16384,
+  r: 8,
+  p: 1,
+  keylen: 32,
+  maxmem: 64 * 1024 * 1024,
 } as const;
 
 const BCRYPT_PREFIX = /^\$2[aby]\$/;
@@ -51,20 +79,38 @@ function fromUnpaddedBase64(value: string): Buffer {
 export class PasswordService {
   async hash(password: string): Promise<string> {
     const salt = randomBytes(16);
-    const derived = await argon2Async({
-      message: password,
-      nonce: salt,
-      memory: ARGON2_PARAMS.memory,
-      passes: ARGON2_PARAMS.passes,
-      parallelism: ARGON2_PARAMS.parallelism,
-      tagLength: ARGON2_PARAMS.tagLength,
+
+    if (getArgon2Fn()) {
+      const derived = await argon2Async({
+        message: password,
+        nonce: salt,
+        memory: ARGON2_PARAMS.memory,
+        passes: ARGON2_PARAMS.passes,
+        parallelism: ARGON2_PARAMS.parallelism,
+        tagLength: ARGON2_PARAMS.tagLength,
+      });
+
+      return [
+        "",
+        "argon2id",
+        "v=19",
+        `m=${ARGON2_PARAMS.memory},t=${ARGON2_PARAMS.passes},p=${ARGON2_PARAMS.parallelism}`,
+        toUnpaddedBase64(salt),
+        toUnpaddedBase64(derived),
+      ].join("$");
+    }
+
+    const derived = await scryptAsync(password, salt, SCRYPT_PARAMS.keylen, {
+      N: SCRYPT_PARAMS.N,
+      r: SCRYPT_PARAMS.r,
+      p: SCRYPT_PARAMS.p,
+      maxmem: SCRYPT_PARAMS.maxmem,
     });
 
     return [
       "",
-      "argon2id",
-      "v=19",
-      `m=${ARGON2_PARAMS.memory},t=${ARGON2_PARAMS.passes},p=${ARGON2_PARAMS.parallelism}`,
+      "scrypt",
+      `N=${SCRYPT_PARAMS.N},r=${SCRYPT_PARAMS.r},p=${SCRYPT_PARAMS.p}`,
       toUnpaddedBase64(salt),
       toUnpaddedBase64(derived),
     ].join("$");
@@ -79,8 +125,12 @@ export class PasswordService {
       return this.verifyArgon2id(password, storedHash);
     }
 
+    if (storedHash.startsWith("$scrypt$")) {
+      return this.verifyScrypt(password, storedHash);
+    }
+
     // Legacy Supabase auth.users.encrypted_password hashes use bcrypt ($2a$/$2b$/$2y$).
-    // Verify transparently and signal the caller to re-hash to Argon2id on successful login.
+    // Verify transparently and signal the caller to re-hash on successful login.
     if (BCRYPT_PREFIX.test(storedHash)) {
       const normalized = storedHash.startsWith("$2y$") ? `$2b$${storedHash.slice(4)}` : storedHash;
       const valid = await bcrypt.compare(password, normalized);
@@ -88,6 +138,58 @@ export class PasswordService {
     }
 
     return { valid: false, needsRehash: false };
+  }
+
+  private async verifyScrypt(
+    password: string,
+    storedHash: string,
+  ): Promise<{ valid: boolean; needsRehash: boolean }> {
+    const parts = storedHash.split("$");
+    // Expected: ["", "scrypt", "N=...,r=...,p=...", "<salt>", "<hash>"]
+    if (parts.length !== 5 || parts[1] !== "scrypt") {
+      return { valid: false, needsRehash: false };
+    }
+
+    const paramsMap = new Map<string, number>();
+    for (const pair of parts[2].split(",")) {
+      const [key, raw] = pair.split("=");
+      const num = Number(raw);
+      if (!key || !Number.isInteger(num) || num <= 0) {
+        return { valid: false, needsRehash: false };
+      }
+      paramsMap.set(key, num);
+    }
+
+    const N = paramsMap.get("N");
+    const r = paramsMap.get("r");
+    const p = paramsMap.get("p");
+    if (!N || !r || !p) {
+      return { valid: false, needsRehash: false };
+    }
+
+    const salt = fromUnpaddedBase64(parts[3]);
+    const expected = fromUnpaddedBase64(parts[4]);
+    if (salt.length < 8 || expected.length < 16) {
+      return { valid: false, needsRehash: false };
+    }
+
+    const derived = await scryptAsync(password, salt, expected.length, {
+      N,
+      r,
+      p,
+      maxmem: Math.max(SCRYPT_PARAMS.maxmem, 256 * N * r),
+    });
+
+    const valid = derived.length === expected.length && timingSafeEqual(derived, expected);
+    const needsRehash =
+      valid &&
+      (Boolean(getArgon2Fn()) ||
+        N < SCRYPT_PARAMS.N ||
+        r < SCRYPT_PARAMS.r ||
+        p !== SCRYPT_PARAMS.p ||
+        expected.length !== SCRYPT_PARAMS.keylen);
+
+    return { valid, needsRehash };
   }
 
   private async verifyArgon2id(

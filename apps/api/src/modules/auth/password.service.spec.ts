@@ -4,11 +4,11 @@ import { PasswordService } from "./password.service";
 describe("PasswordService", () => {
   const service = new PasswordService();
 
-  it("hashes passwords with Argon2id PHC format and verifies them", async () => {
+  it("hashes passwords with Argon2id (or scrypt fallback on Node <24) and verifies them", async () => {
     const hash1 = await service.hash("StrongPass123!");
     const hash2 = await service.hash("StrongPass123!");
 
-    expect(hash1).toMatch(/^\$argon2id\$v=19\$m=65536,t=3,p=1\$/);
+    expect(hash1).toMatch(/^(\$argon2id\$v=19\$m=65536,t=3,p=1\$|\$scrypt\$N=16384,r=8,p=1\$)/);
     expect(hash1).not.toEqual(hash2); // random salt
 
     await expect(service.verify("StrongPass123!", hash1)).resolves.toEqual({
@@ -16,6 +16,20 @@ describe("PasswordService", () => {
       needsRehash: false,
     });
     await expect(service.verify("WrongPass123!", hash1)).resolves.toEqual({
+      valid: false,
+      needsRehash: false,
+    });
+  });
+
+  it("verifies scrypt PHC hashes cleanly", async () => {
+    const crypto = await import("node:crypto");
+    const salt = Buffer.from("0123456789abcdef");
+    const derived = crypto.scryptSync("ScryptPass123!", salt, 32, { N: 16384, r: 8, p: 1 });
+    const scryptHash = `$scrypt$N=16384,r=8,p=1$${salt.toString("base64").replace(/=+$/, "")}$${derived.toString("base64").replace(/=+$/, "")}`;
+
+    const res = await service.verify("ScryptPass123!", scryptHash);
+    expect(res.valid).toBe(true);
+    await expect(service.verify("WrongPass!", scryptHash)).resolves.toEqual({
       valid: false,
       needsRehash: false,
     });
