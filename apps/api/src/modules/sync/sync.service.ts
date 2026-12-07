@@ -138,6 +138,10 @@ export interface SyncDailyCheckinPayload {
   energy: number | null;
   satiety: number | null;
   sleep: number | null;
+  water_liters: number | null;
+  fatigue: number | null;
+  soreness: number | null;
+  stress: number | null;
   note: string | null;
 }
 
@@ -516,20 +520,39 @@ export class SyncService {
             energy: payload.energy ?? null,
             satiety: payload.satiety ?? null,
             sleep: payload.sleep ?? null,
+            waterLiters: payload.water_liters ?? payload.waterLiters ?? null,
+            fatigue: payload.fatigue ?? null,
+            soreness: payload.soreness ?? null,
+            stress: payload.stress ?? null,
             note: payload.note ?? "",
           });
           if (!parsed) {
-            throw new BadRequestException("Daily check-in requires at least one valid score (1-10) or note");
+            throw new BadRequestException("Daily check-in requires at least one valid score (1-10), water intake, or note");
           }
           await manager.query(
-            `INSERT INTO public.daily_checkin (user_id, date, energy, satiety, sleep, note)
-             VALUES ($1, $2, $3, $4, $5, $6)
+            `INSERT INTO public.daily_checkin (user_id, date, energy, satiety, sleep, water_liters, fatigue, soreness, stress, note)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
              ON CONFLICT (user_id, date) DO UPDATE
                SET energy = EXCLUDED.energy,
                    satiety = EXCLUDED.satiety,
                    sleep = EXCLUDED.sleep,
+                   water_liters = EXCLUDED.water_liters,
+                   fatigue = EXCLUDED.fatigue,
+                   soreness = EXCLUDED.soreness,
+                   stress = EXCLUDED.stress,
                    note = EXCLUDED.note`,
-            [userId, m.entityId, parsed.energy, parsed.satiety, parsed.sleep, parsed.note || null],
+            [
+              userId,
+              m.entityId,
+              parsed.energy,
+              parsed.satiety,
+              parsed.sleep,
+              parsed.waterLiters === null ? null : parsed.waterLiters.toFixed(2),
+              parsed.fatigue,
+              parsed.soreness,
+              parsed.stress,
+              parsed.note || null,
+            ],
           );
         }
         return;
@@ -1092,7 +1115,10 @@ export class SyncService {
       manager.query(`SELECT * FROM public.meal_templates WHERE user_id = $1 ORDER BY created_at ASC`, [userId]),
       manager.query(`SELECT id, date::text AS date, steps FROM public.daily_steps WHERE user_id = $1 ORDER BY date ASC`, [userId]),
       manager.query(`SELECT date::text AS date, weight_kg FROM public.daily_weight WHERE user_id = $1 ORDER BY date ASC`, [userId]),
-      manager.query(`SELECT date::text AS date, energy, satiety, sleep, note FROM public.daily_checkin WHERE user_id = $1 ORDER BY date ASC`, [userId]),
+      manager.query(
+        `SELECT date::text AS date, energy, satiety, sleep, water_liters, fatigue, soreness, stress, note FROM public.daily_checkin WHERE user_id = $1 ORDER BY date ASC`,
+        [userId],
+      ),
       manager.query(
         `SELECT id, taken_on::text AS taken_on, pose, note, size_bytes, created_at
          FROM public.progress_photos
@@ -1276,7 +1302,7 @@ export class SyncService {
         : Promise.resolve([]),
       checkinDates.length > 0
         ? manager.query(
-            `SELECT date::text AS date, energy, satiety, sleep, note FROM public.daily_checkin WHERE user_id = $1 AND date = ANY($2::date[])`,
+            `SELECT date::text AS date, energy, satiety, sleep, water_liters, fatigue, soreness, stress, note FROM public.daily_checkin WHERE user_id = $1 AND date = ANY($2::date[])`,
             [userId, checkinDates],
           )
         : Promise.resolve([]),
@@ -1472,6 +1498,10 @@ export class SyncService {
       energy: r.energy === null || r.energy === undefined ? null : Number(r.energy),
       satiety: r.satiety === null || r.satiety === undefined ? null : Number(r.satiety),
       sleep: r.sleep === null || r.sleep === undefined ? null : Number(r.sleep),
+      water_liters: r.water_liters === null || r.water_liters === undefined ? null : Number(r.water_liters),
+      fatigue: r.fatigue === null || r.fatigue === undefined ? null : Number(r.fatigue),
+      soreness: r.soreness === null || r.soreness === undefined ? null : Number(r.soreness),
+      stress: r.stress === null || r.stress === undefined ? null : Number(r.stress),
       note: r.note === null || r.note === undefined ? null : String(r.note),
     }));
   }

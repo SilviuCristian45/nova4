@@ -41,6 +41,10 @@ export async function saveDailyCheckin(formData: FormData): Promise<CheckinResul
     energy: formData.get("energy"),
     satiety: formData.get("satiety"),
     sleep: formData.get("sleep"),
+    waterLiters: formData.get("waterLiters"),
+    fatigue: formData.get("fatigue"),
+    soreness: formData.get("soreness"),
+    stress: formData.get("stress"),
     note: formData.get("note"),
   });
   if (!values) return { success: false, error: "invalid-checkin" };
@@ -54,6 +58,10 @@ export async function saveDailyCheckin(formData: FormData): Promise<CheckinResul
         energy: values.energy,
         satiety: values.satiety,
         sleep: values.sleep,
+        waterLiters: values.waterLiters,
+        fatigue: values.fatigue,
+        soreness: values.soreness,
+        stress: values.stress,
         note: values.note || null,
       },
     });

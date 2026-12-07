@@ -35,6 +35,10 @@ type ChartPoint = {
   energy?: number | null;
   satiety?: number | null;
   sleep?: number | null;
+  waterLiters?: number | null;
+  fatigue?: number | null;
+  soreness?: number | null;
+  stress?: number | null;
 };
 
 type KpiTile = {
@@ -234,6 +238,10 @@ function StatsContent() {
         energy: row.energy,
         satiety: row.satiety,
         sleep: row.sleep,
+        waterLiters: row.waterLiters,
+        fatigue: row.fatigue,
+        soreness: row.soreness,
+        stress: row.stress,
       }));
     }
     return measurementPoints(measurements, locale).map((day) => ({
@@ -305,16 +313,20 @@ function StatsContent() {
       ];
     }
 
-    const avgField = (field: "energy" | "satiety" | "sleep") => {
+    const avgField = (field: "energy" | "satiety" | "sleep" | "fatigue" | "soreness" | "stress") => {
       const vals = chartData.map((p) => p[field]).filter((v): v is number => typeof v === "number");
       if (!vals.length) return "—";
       return `${(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)}/10`;
     };
+    const waterVals = chartData.map((p) => p.waterLiters).filter((v): v is number => typeof v === "number");
+    const avgWater = waterVals.length
+      ? `${(waterVals.reduce((a, b) => a + b, 0) / waterVals.length).toFixed(2)} L`
+      : "—";
     return [
+      { label: t("Medie apă", "Avg water"), value: avgWater, tone: "ice" },
       { label: t("Medie energie", "Avg energy"), value: avgField("energy"), tone: "lime" },
-      { label: t("Medie sațietate", "Avg satiety"), value: avgField("satiety"), tone: "coral" },
-      { label: t("Medie somn", "Avg sleep"), value: avgField("sleep"), tone: "ice" },
-      { label: t("Zile", "Days"), value: String(chartData.length) },
+      { label: t("Medie oboseală", "Avg fatigue"), value: avgField("fatigue"), tone: "coral" },
+      { label: t("Medie somn", "Avg sleep"), value: avgField("sleep"), tone: "lilac" },
     ];
   }, [isLoading, chartData, mode, unit, stepsGoal, locale, t]);
 
@@ -467,7 +479,10 @@ function StatsContent() {
           </div>
           {checkinMode && (
             <p className="border-t border-card-border pt-3 text-[12.5px] text-soft">
-              {t("Energie, sațietate și somn (1–10) din check-in-urile zilnice. Zilele fără răspuns nu sunt considerate zero.", "Energy, satiety and sleep (1–10) from your daily check-ins. Days without an answer are not counted as zero.")}
+              {t(
+                "Apă (L, axa dreaptă) și scorurile zilnice (1–10): energie, sațietate, somn, oboseală, febră musculară și stres. Zilele fără răspuns nu sunt considerate zero.",
+                "Water (L, right axis) and daily scores (1–10): energy, satiety, sleep, fatigue, soreness, and stress. Unanswered days are not counted as zero.",
+              )}
             </p>
           )}
           {measurementMode && (
@@ -510,15 +525,34 @@ function StatsContent() {
                   <ComposedChart data={chartData} margin={{ top: 12, right: 12, left: -10, bottom: 10 }}>
                     <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="4 4" vertical={false} />
                     <XAxis dataKey="date" fontSize={10.5} tickLine={false} axisLine={false} tick={axisTickStyle} dy={10} />
-                    <YAxis fontSize={10.5} tickLine={false} axisLine={false} tick={axisTickStyle} domain={[1, 10]} ticks={[1, 3, 5, 7, 10]} allowDecimals={false} />
+                    <YAxis yAxisId="score" fontSize={10.5} tickLine={false} axisLine={false} tick={axisTickStyle} domain={[1, 10]} ticks={[1, 3, 5, 7, 10]} allowDecimals={false} />
+                    {chartData.some((p) => typeof p.waterLiters === "number") && (
+                      <YAxis yAxisId="water" orientation="right" fontSize={10.5} tickLine={false} axisLine={false} tick={axisTickStyle} domain={[0, (max: number) => Math.max(4, Math.ceil(max + 0.5))]} unit=" L" />
+                    )}
                     <Tooltip cursor={chartCursor} contentStyle={tooltipStyle} labelStyle={{ color: "var(--muted)", fontSize: 11, fontFamily: "var(--font-jetbrains-mono), monospace" }} itemStyle={{ fontWeight: 600 }} />
                     <Legend wrapperStyle={{ paddingTop: 22, fontSize: 12 }} iconType="circle" />
-                    <Line type="monotone" dataKey="energy" name={t("Energie", "Energy")} stroke="var(--lime-text)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"
+                    <Line yAxisId="score" type="monotone" dataKey="energy" name={t("Energie", "Energy")} stroke="var(--lime-text)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"
                       dot={makeDot("var(--lime-text)", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("var(--lime-text)")} connectNulls animationDuration={450} />
-                    <Line type="monotone" dataKey="satiety" name={t("Sațietate", "Satiety")} stroke="var(--coral-text)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"
-                      dot={makeDot("var(--coral-text)", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("var(--coral-text)")} connectNulls animationDuration={450} />
-                    <Line type="monotone" dataKey="sleep" name={t("Somn", "Sleep")} stroke="var(--ice-text)" strokeWidth={2.25} strokeDasharray="5 4" strokeLinecap="round" strokeLinejoin="round"
-                      dot={makeDot("var(--ice-text)", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("var(--ice-text)")} connectNulls animationDuration={450} />
+                    <Line yAxisId="score" type="monotone" dataKey="satiety" name={t("Sațietate", "Satiety")} stroke="var(--gold-text)" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round"
+                      dot={makeDot("var(--gold-text)", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("var(--gold-text)")} connectNulls animationDuration={450} />
+                    <Line yAxisId="score" type="monotone" dataKey="sleep" name={t("Somn", "Sleep")} stroke="var(--lilac-text)" strokeWidth={2.25} strokeDasharray="5 4" strokeLinecap="round" strokeLinejoin="round"
+                      dot={makeDot("var(--lilac-text)", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("var(--lilac-text)")} connectNulls animationDuration={450} />
+                    {chartData.some((p) => typeof p.fatigue === "number") && (
+                      <Line yAxisId="score" type="monotone" dataKey="fatigue" name={t("Oboseală", "Fatigue")} stroke="var(--coral-text)" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round"
+                        dot={makeDot("var(--coral-text)", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("var(--coral-text)")} connectNulls animationDuration={450} />
+                    )}
+                    {chartData.some((p) => typeof p.soreness === "number") && (
+                      <Line yAxisId="score" type="monotone" dataKey="soreness" name={t("Febră musculară", "Soreness")} stroke="#f59e0b" strokeWidth={2} strokeDasharray="3 3" strokeLinecap="round" strokeLinejoin="round"
+                        dot={makeDot("#f59e0b", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("#f59e0b")} connectNulls animationDuration={450} />
+                    )}
+                    {chartData.some((p) => typeof p.stress === "number") && (
+                      <Line yAxisId="score" type="monotone" dataKey="stress" name={t("Stres", "Stress")} stroke="#ec4899" strokeWidth={2} strokeDasharray="2 3" strokeLinecap="round" strokeLinejoin="round"
+                        dot={makeDot("#ec4899", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("#ec4899")} connectNulls animationDuration={450} />
+                    )}
+                    {chartData.some((p) => typeof p.waterLiters === "number") && (
+                      <Line yAxisId="water" type="monotone" dataKey="waterLiters" name={t("Apă (L)", "Water (L)")} stroke="var(--ice-text)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"
+                        dot={makeDot("var(--ice-text)", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("var(--ice-text)")} connectNulls animationDuration={450} />
+                    )}
                   </ComposedChart>
                 ) : measurementMode ? (
                   <ComposedChart data={chartData} margin={{ top: 12, right: 12, left: -10, bottom: 10 }}>

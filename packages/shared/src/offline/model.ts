@@ -12,9 +12,30 @@ export function validOfflinePayload(value: unknown, today: string): value is Off
   if (p.kind === "steps") return number(p.steps, 0, 2147483647, true);
   if (p.kind === "weight") return number(p.weightKg, 0.01, 9999.99) && Math.abs(p.weightKg * 100 - Math.round(p.weightKg * 100)) < 0.000001;
   if (p.kind === "checkin") {
-    const score = (v: unknown) => v === null || number(v, 1, 10, true);
-    return score(p.energy) && score(p.satiety) && score(p.sleep) && typeof p.note === "string" && p.note.length <= 280 &&
-      (p.energy !== null || p.satiety !== null || p.sleep !== null || p.note.length > 0);
+    const score = (v: unknown) => v === null || v === undefined || number(v, 1, 10, true);
+    const water = (v: unknown) =>
+      v === null ||
+      v === undefined ||
+      (number(v, 0, 25) && Math.abs(v * 100 - Math.round(v * 100)) < 0.000001);
+    return (
+      score(p.energy) &&
+      score(p.satiety) &&
+      score(p.sleep) &&
+      water(p.waterLiters) &&
+      score(p.fatigue) &&
+      score(p.soreness) &&
+      score(p.stress) &&
+      typeof p.note === "string" &&
+      p.note.length <= 280 &&
+      (p.energy != null ||
+        p.satiety != null ||
+        p.sleep != null ||
+        p.waterLiters != null ||
+        p.fatigue != null ||
+        p.soreness != null ||
+        p.stress != null ||
+        p.note.length > 0)
+    );
   }
   if (p.kind !== "workout" || !["strength", "cardio"].includes(String(p.mode)) || !text(p.split, 100)) return false;
   if (!Array.isArray(p.sets) || !Array.isArray(p.cardio) || p.sets.length > 1000 || p.cardio.length > 1000) return false;
@@ -46,7 +67,17 @@ export function applyMutation(snapshot: OfflineSnapshot, mutation: OfflineMutati
   if (p.kind === "checkin") return {
     ...snapshot,
     checkins: [...(snapshot.checkins ?? []).filter((r) => r.date !== p.date),
-      { date: p.date, energy: p.energy, satiety: p.satiety, sleep: p.sleep, note: p.note }].sort((a, b) => a.date.localeCompare(b.date)),
+      {
+        date: p.date,
+        energy: p.energy ?? null,
+        satiety: p.satiety ?? null,
+        sleep: p.sleep ?? null,
+        waterLiters: p.waterLiters ?? null,
+        fatigue: p.fatigue ?? null,
+        soreness: p.soreness ?? null,
+        stress: p.stress ?? null,
+        note: p.note,
+      }].sort((a, b) => a.date.localeCompare(b.date)),
   };
   return {
     ...snapshot,

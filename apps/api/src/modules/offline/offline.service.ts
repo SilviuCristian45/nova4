@@ -104,6 +104,10 @@ export class OfflineService {
         energy: c.energy ?? null,
         satiety: c.satiety ?? null,
         sleep: c.sleep ?? null,
+        waterLiters: c.waterLiters === null || c.waterLiters === undefined ? null : Number(c.waterLiters),
+        fatigue: c.fatigue ?? null,
+        soreness: c.soreness ?? null,
+        stress: c.stress ?? null,
         note: c.note ?? "",
       })),
     };
@@ -161,14 +165,29 @@ export class OfflineService {
         );
       } else if (payload.kind === "checkin") {
         await manager.query(
-          `INSERT INTO public.daily_checkin (user_id, date, energy, satiety, sleep, note)
-           VALUES ($1, $2, $3, $4, $5, $6)
+          `INSERT INTO public.daily_checkin (user_id, date, energy, satiety, sleep, water_liters, fatigue, soreness, stress, note)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
            ON CONFLICT (user_id, date) DO UPDATE
              SET energy = EXCLUDED.energy,
                  satiety = EXCLUDED.satiety,
                  sleep = EXCLUDED.sleep,
+                 water_liters = EXCLUDED.water_liters,
+                 fatigue = EXCLUDED.fatigue,
+                 soreness = EXCLUDED.soreness,
+                 stress = EXCLUDED.stress,
                  note = EXCLUDED.note`,
-          [userId, payload.date, payload.energy, payload.satiety, payload.sleep, payload.note || null],
+          [
+            userId,
+            payload.date,
+            payload.energy ?? null,
+            payload.satiety ?? null,
+            payload.sleep ?? null,
+            payload.waterLiters == null ? null : payload.waterLiters.toFixed(2),
+            payload.fatigue ?? null,
+            payload.soreness ?? null,
+            payload.stress ?? null,
+            payload.note || null,
+          ],
         );
       } else if (payload.kind === "workout") {
         const split = payload.mode === "strength" ? payload.split : "CARDIO";

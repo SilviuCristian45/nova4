@@ -552,15 +552,36 @@ export class AccountService {
         const energy = score(ch.energy);
         const satiety = score(ch.satiety);
         const sleep = score(ch.sleep);
+        const fatigue = score(ch.fatigue);
+        const soreness = score(ch.soreness);
+        const stress = score(ch.stress);
+        const rawWater = ch.water_liters ?? ch.waterLiters;
+        const parsedWater = rawWater === null || rawWater === undefined ? null : Number(rawWater);
+        const waterLiters =
+          parsedWater !== null && Number.isFinite(parsedWater) && parsedWater >= 0 && parsedWater <= 25
+            ? (Math.round(parsedWater * 100) / 100).toFixed(2)
+            : null;
         const note = typeof ch.note === "string" && ch.note.trim() ? ch.note.trim().slice(0, 280) : null;
-        if (energy === null && satiety === null && sleep === null && note === null) continue;
+        if (
+          energy === null &&
+          satiety === null &&
+          sleep === null &&
+          waterLiters === null &&
+          fatigue === null &&
+          soreness === null &&
+          stress === null &&
+          note === null
+        ) continue;
 
         await manager
           .createQueryBuilder()
           .insert()
           .into(DailyCheckinEntity)
-          .values({ userId, date, energy, satiety, sleep, note })
-          .orUpdate(["energy", "satiety", "sleep", "note"], ["user_id", "date"])
+          .values({ userId, date, energy, satiety, sleep, waterLiters, fatigue, soreness, stress, note })
+          .orUpdate(
+            ["energy", "satiety", "sleep", "water_liters", "fatigue", "soreness", "stress", "note"],
+            ["user_id", "date"],
+          )
           .execute();
         counts.daily_checkin++;
       }

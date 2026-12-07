@@ -17,6 +17,18 @@ export class DailyCheckinEntity {
   @Column({ type: "smallint", nullable: true })
   sleep: number | null;
 
+  @Column({ name: "water_liters", type: "numeric", precision: 4, scale: 2, nullable: true })
+  waterLiters: string | null;
+
+  @Column({ type: "smallint", nullable: true })
+  fatigue: number | null;
+
+  @Column({ type: "smallint", nullable: true })
+  soreness: number | null;
+
+  @Column({ type: "smallint", nullable: true })
+  stress: number | null;
+
   @Column({ type: "text", nullable: true })
   note: string | null;
 }

@@ -57,6 +57,38 @@ export class UpsertDailyCheckinDto {
   @Max(10)
   sleep?: number | null;
 
+  @ApiPropertyOptional({ minimum: 0, maximum: 25, example: 2.5, nullable: true })
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(25)
+  waterLiters?: number | null;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 10, nullable: true })
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  fatigue?: number | null;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 10, nullable: true })
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  soreness?: number | null;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 10, nullable: true })
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  stress?: number | null;
+
   @ApiPropertyOptional({ maxLength: 280, nullable: true })
   @IsOptional()
   @ValidateIf((_o, v) => v !== null)

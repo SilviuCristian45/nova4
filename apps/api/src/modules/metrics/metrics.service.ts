@@ -112,6 +112,10 @@ export class MetricsService {
       energy: r.energy ?? null,
       satiety: r.satiety ?? null,
       sleep: r.sleep ?? null,
+      waterLiters: r.waterLiters === null || r.waterLiters === undefined ? null : Number(r.waterLiters),
+      fatigue: r.fatigue ?? null,
+      soreness: r.soreness ?? null,
+      stress: r.stress ?? null,
       note: r.note ?? "",
     }));
   }
@@ -122,10 +126,14 @@ export class MetricsService {
       energy: dto.energy ?? null,
       satiety: dto.satiety ?? null,
       sleep: dto.sleep ?? null,
+      waterLiters: dto.waterLiters ?? null,
+      fatigue: dto.fatigue ?? null,
+      soreness: dto.soreness ?? null,
+      stress: dto.stress ?? null,
       note: dto.note ?? "",
     });
     if (!parsed) {
-      throw new BadRequestException("Provide at least one score (1-10) or a note (max 280 chars)");
+      throw new BadRequestException("Provide at least one valid score (1-10), water intake (0-25 L), or note (max 280 chars)");
     }
 
     await this.checkinRepo
@@ -138,9 +146,16 @@ export class MetricsService {
         energy: parsed.energy,
         satiety: parsed.satiety,
         sleep: parsed.sleep,
+        waterLiters: parsed.waterLiters === null ? null : parsed.waterLiters.toFixed(2),
+        fatigue: parsed.fatigue,
+        soreness: parsed.soreness,
+        stress: parsed.stress,
         note: parsed.note || null,
       })
-      .orUpdate(["energy", "satiety", "sleep", "note"], ["user_id", "date"])
+      .orUpdate(
+        ["energy", "satiety", "sleep", "water_liters", "fatigue", "soreness", "stress", "note"],
+        ["user_id", "date"],
+      )
       .execute();
 
     return { date: dto.date, ...parsed };
