@@ -29,10 +29,11 @@ Usage:
   node scripts/vps-native-build.mjs [options]
 
 Options:
-  --platform <arch>   Target VPS architecture: linux/amd64 (default) or linux/arm64
-  --out <path>        Output .tar.gz path (default: deploy-out/replog-native-bundle.tar.gz)
-  --no-cache          Build without Docker layer cache
-  -h, --help          Show this help message`);
+  --platform <arch>     Target VPS architecture: linux/amd64 (default) or linux/arm64
+  --node-image <image>  Builder Node image (default: node:24-bookworm-slim; use node:22-bullseye-slim for Ubuntu 20.04)
+  --out <path>          Output .tar.gz path (default: deploy-out/replog-native-bundle.tar.gz)
+  --no-cache            Build without Docker layer cache
+  -h, --help            Show this help message`);
 }
 
 function parseSimpleEnvFile(filePath) {
@@ -59,6 +60,7 @@ function parseSimpleEnvFile(filePath) {
 function parseArgs(argv, fileEnv) {
   const opts = {
     platform: process.env.VPS_PLATFORM || fileEnv.VPS_PLATFORM || "linux/amd64",
+    nodeImage: process.env.VPS_NODE_IMAGE || fileEnv.VPS_NODE_IMAGE || "node:24-bookworm-slim",
     out: DEFAULT_OUT,
     noCache: false,
     help: false,
@@ -73,6 +75,10 @@ function parseArgs(argv, fileEnv) {
       opts.platform = argv[++i];
     } else if (arg.startsWith("--platform=")) {
       opts.platform = arg.slice("--platform=".length);
+    } else if (arg === "--node-image" && argv[i + 1]) {
+      opts.nodeImage = argv[++i];
+    } else if (arg.startsWith("--node-image=")) {
+      opts.nodeImage = arg.slice("--node-image=".length);
     } else if (arg === "--out" && argv[i + 1]) {
       opts.out = path.resolve(ROOT_DIR, argv[++i]);
     } else if (arg.startsWith("--out=")) {
@@ -119,13 +125,15 @@ function main() {
 
   mkdirSync(path.dirname(opts.out), { recursive: true });
 
-  console.log(`==> Building Linux native bundle (${opts.platform}, commit ${gitCommit})...`);
+  console.log(`==> Building Linux native bundle (${opts.platform}, ${opts.nodeImage}, commit ${gitCommit})...`);
   const buildArgs = [
     "build",
     "--platform",
     opts.platform,
     "-f",
     "docker/native-builder/Dockerfile",
+    "--build-arg",
+    `NODE_IMAGE=${opts.nodeImage}`,
     "--build-arg",
     `GIT_COMMIT=${gitCommit}`,
     "-t",

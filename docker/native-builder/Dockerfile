@@ -2,8 +2,11 @@
 # Builds a self-contained Debian/Ubuntu (glibc) native runtime bundle for RepLog
 # so a 1 GB RAM Linux VPS needs ZERO Docker and ZERO compilation on the server.
 # Built on PC via: npm run vps:native:build
+# Pass --build-arg NODE_IMAGE=node:22-bullseye-slim for Ubuntu 20.04 (glibc 2.31).
 
-FROM node:24-bookworm-slim AS deps
+ARG NODE_IMAGE=node:24-bookworm-slim
+
+FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/package.json
@@ -11,7 +14,7 @@ COPY apps/web/package.json ./apps/web/package.json
 COPY packages/shared/package.json ./packages/shared/package.json
 RUN npm ci && mkdir -p apps/api/node_modules apps/web/node_modules packages/shared/node_modules
 
-FROM node:24-bookworm-slim AS build
+FROM ${NODE_IMAGE} AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json package-lock.json ./
@@ -26,7 +29,7 @@ ENV INTERNAL_API_URL=$INTERNAL_API_URL \
     NEXT_TELEMETRY_DISABLED=1
 RUN npm run build:shared && npm run build:api && npm run build:web
 
-FROM node:24-bookworm-slim AS prod-deps
+FROM ${NODE_IMAGE} AS prod-deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json ./apps/api/package.json
@@ -36,7 +39,7 @@ COPY packages/shared/package.json ./packages/shared/package.json
 RUN npm ci --omit=dev --workspace=@replog/shared --workspace=@replog/api \
     && mkdir -p apps/api/node_modules packages/shared/node_modules
 
-FROM node:24-bookworm-slim AS packager
+FROM ${NODE_IMAGE} AS packager
 WORKDIR /out
 ARG TARGETPLATFORM=linux/amd64
 ARG GIT_COMMIT=unknown

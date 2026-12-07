@@ -77,6 +77,7 @@ function parseArgs(argv, fileEnv) {
     key: envVal("VPS_SSH_KEY"),
     bundle: envVal("VPS_NATIVE_BUNDLE", DEFAULT_BUNDLE),
     platform: envVal("VPS_PLATFORM", "linux/amd64"),
+    nodeImage: envVal("VPS_NODE_IMAGE", ""),
     domain: envVal("VPS_DOMAIN"),
     adminEmail: envVal("VPS_ADMIN_EMAIL"),
     build: false,
@@ -188,6 +189,7 @@ function main() {
 
   if (opts.build) {
     const buildArgs = [path.join(ROOT_DIR, "scripts", "vps-native-build.mjs"), "--platform", opts.platform, "--out", opts.bundle];
+    if (opts.nodeImage) buildArgs.push("--node-image", opts.nodeImage);
     if (opts.noCache) buildArgs.push("--no-cache");
     runCommand(process.execPath, buildArgs, opts.dryRun, "Building Linux native bundle on PC");
   }
