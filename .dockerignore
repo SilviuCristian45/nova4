@@ -10,7 +10,10 @@ packages/shared/dist
 *.tsbuildinfo
 docs
 supabase
-scripts
+scripts/*
+!scripts/install.sh
+!scripts/replog-ctl.sh
+deploy-out
 backup_complet.sql
 npm-debug.log*
 docker-compose*.yml

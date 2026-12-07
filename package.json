@@ -35,6 +35,9 @@
     "docker:aio:logs": "docker compose -f docker-compose.aio.yml logs -f",
     "vps:build": "node scripts/vps-build.mjs",
     "vps:deploy": "node scripts/vps-deploy.mjs",
-    "vps:release": "node scripts/vps-deploy.mjs --build"
+    "vps:release": "node scripts/vps-deploy.mjs --build",
+    "vps:native:build": "node scripts/vps-native-build.mjs",
+    "vps:native:deploy": "node scripts/vps-native-deploy.mjs",
+    "vps:native:release": "node scripts/vps-native-deploy.mjs --build"
   }
 }
