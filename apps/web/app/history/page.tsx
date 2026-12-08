@@ -314,7 +314,9 @@ export default async function HistoryPage({
       ) : (
         <Columns>
           {workouts.map((workout) => {
-            const isCardio = workout.workoutMode === "cardio";
+            const hasSets = (workout.sets?.length ?? 0) > 0;
+            const hasCardio = (workout.cardio?.length ?? 0) > 0;
+            const isCardioOnly = !hasSets && (hasCardio || workout.workoutMode === "cardio");
             const date = new Date(`${workout.performedOn}T00:00:00`).toLocaleDateString(locale, {
               weekday: "short",
               day: "numeric",
@@ -323,15 +325,13 @@ export default async function HistoryPage({
             });
             const groupedSets: Record<string, ApiWorkout["sets"]> = {};
             let totalVolumeKg = 0;
-            if (!isCardio) {
-              for (const set of workout.sets ?? []) {
-                (groupedSets[set.exercise] ??= []).push(set);
-                if (Number(set.weight) > 0) {
-                  totalVolumeKg += Number(set.weight) * Number(set.reps || 0);
-                }
+            for (const set of workout.sets ?? []) {
+              (groupedSets[set.exercise] ??= []).push(set);
+              if (Number(set.weight) > 0) {
+                totalVolumeKg += Number(set.weight) * Number(set.reps || 0);
               }
             }
-            const totalCardioMin = isCardio
+            const totalCardioMin = hasCardio
               ? (workout.cardio ?? []).reduce((sum, c) => sum + Number(c.durationMin || 0), 0)
               : 0;
             const exerciseCount = Object.keys(groupedSets).length;
@@ -342,12 +342,19 @@ export default async function HistoryPage({
                 <div className="flex items-start gap-2.5 px-5 py-4 pr-3">
                   <span
                     aria-hidden="true"
-                    className={cx("mt-1.5 size-2.5 shrink-0 rounded-full", isCardio ? "bg-coral" : "bg-lime")}
+                    className={cx("mt-1.5 size-2.5 shrink-0 rounded-full", isCardioOnly ? "bg-coral" : "bg-lime")}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="break-words text-[17px] font-bold tracking-[-0.02em]">
-                        {isCardio ? t("Sesiune cardio", "Cardio session") : <WorkoutLabel value={workout.split} />}
+                        {isCardioOnly ? (
+                          t("Sesiune cardio", "Cardio session")
+                        ) : (
+                          <>
+                            <WorkoutLabel value={workout.split} />
+                            {hasCardio ? " + Cardio" : ""}
+                          </>
+                        )}
                       </h2>
                       {feedbackItems.length > 0 && (
                         <Badge tone="ice" className="gap-1">
@@ -358,11 +365,7 @@ export default async function HistoryPage({
                     </div>
                     <p className="mt-0.5 font-mono text-[11.5px] text-muted">{date}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-soft tabular-nums">
-                      {isCardio ? (
-                        <span className="rounded-sm bg-coral-soft px-2 py-0.5 font-semibold text-coral-text">
-                          {totalCardioMin} min
-                        </span>
-                      ) : (
+                      {hasSets && (
                         <>
                           <span className="rounded-sm border border-card-border bg-inner px-2 py-0.5">
                             {workout.sets?.length ?? 0} {t("seturi", "sets")}
@@ -376,6 +379,11 @@ export default async function HistoryPage({
                             </span>
                           )}
                         </>
+                      )}
+                      {hasCardio && (
+                        <span className="rounded-sm bg-coral-soft px-2 py-0.5 font-semibold text-coral-text">
+                          {totalCardioMin} min cardio
+                        </span>
                       )}
                     </div>
                   </div>
@@ -392,79 +400,79 @@ export default async function HistoryPage({
                   </div>
                 </div>
 
-                {isCardio
-                  ? workout.cardio?.map((session) => (
-                      <div
-                        key={session.id}
-                        className="flex items-center justify-between gap-3 border-t border-line px-5 py-3.5 transition-colors hover:bg-inner/40"
-                      >
-                        <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                          <span className="min-w-0 break-words text-[14px] font-semibold">
-                            <CardioName id={session.activity} />
-                          </span>
-                          <ExerciseGifButton exercise={session.activity} compact />
+                {Object.entries(groupedSets).map(([exercise, sets]) => {
+                  const best = topSetOf(sets);
+                  const ordinals = displayOrdinals(sets.map((x) => ({ exercise: x.exercise, order: x.setNumber })));
+                  return (
+                    <details key={exercise} className="group border-t border-line">
+                      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-5 py-3 transition-colors hover:bg-inner/45 [&::-webkit-details-marker]:hidden">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[14px] font-semibold text-foreground">
+                            <ExerciseName id={exercise} />
+                          </p>
+                          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[11px] text-muted tabular-nums">
+                            <span>
+                              {sets.length} {t(sets.length === 1 ? "set" : "seturi", sets.length === 1 ? "set" : "sets")}
+                            </span>
+                            {best && (
+                              <span className="text-soft">
+                                · {t("top", "best")}{" "}
+                                {Number(best.weight) > 0 ? `${format(Number(best.weight))} × ` : ""}
+                                {best.reps}
+                              </span>
+                            )}
+                          </p>
                         </div>
-                        <span className="shrink-0 font-mono text-[15px] font-bold text-coral-text tabular-nums">
-                          {session.durationMin} <span className="font-sans text-[12px] font-normal text-muted">min</span>
-                        </span>
-                      </div>
-                    ))
-                  : Object.entries(groupedSets).map(([exercise, sets]) => {
-                      const best = topSetOf(sets);
-                      const ordinals = displayOrdinals(sets.map((x) => ({ exercise: x.exercise, order: x.setNumber })));
-                      return (
-                        <details key={exercise} className="group border-t border-line">
-                          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-5 py-3 transition-colors hover:bg-inner/45 [&::-webkit-details-marker]:hidden">
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-[14px] font-semibold text-foreground">
-                                <ExerciseName id={exercise} />
-                              </p>
-                              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[11px] text-muted tabular-nums">
-                                <span>
-                                  {sets.length} {t(sets.length === 1 ? "set" : "seturi", sets.length === 1 ? "set" : "sets")}
+                        <div className="flex shrink-0 items-center gap-1">
+                          <ExerciseGifButton exercise={exercise} compact />
+                          <ChevronDown className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
+                        </div>
+                      </summary>
+                      <div className="mx-4 mb-3.5 flex flex-col overflow-hidden rounded-md border border-card-border bg-inner">
+                        {sets.map((set, setIndex) => (
+                          <div
+                            key={set.id}
+                            className="flex flex-col gap-1 border-b border-line px-3 py-2.5 last:border-0"
+                          >
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="w-5 font-mono text-[11.5px] font-semibold text-muted tabular-nums">
+                                #{ordinals[setIndex]}
+                              </span>
+                              <span className="font-mono text-[13.5px] font-bold tabular-nums">
+                                {set.weight > 0 ? `${format(Number(set.weight))} × ` : ""}
+                                {set.reps}
+                              </span>
+                              {set.rir !== null && (
+                                <span className="rounded-sm bg-card px-1.5 py-0.5 font-mono text-[10.5px] text-muted tabular-nums">
+                                  RIR {set.rir}
                                 </span>
-                                {best && (
-                                  <span className="text-soft">
-                                    · {t("top", "best")}{" "}
-                                    {Number(best.weight) > 0 ? `${format(Number(best.weight))} × ` : ""}
-                                    {best.reps}
-                                  </span>
-                                )}
-                              </p>
+                              )}
+                              <SetTypeBadge type={set.setType} />
                             </div>
-                            <div className="flex shrink-0 items-center gap-1">
-                              <ExerciseGifButton exercise={exercise} compact />
-                              <ChevronDown className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
-                            </div>
-                          </summary>
-                          <div className="mx-4 mb-3.5 flex flex-col overflow-hidden rounded-md border border-card-border bg-inner">
-                            {sets.map((set, setIndex) => (
-                              <div
-                                key={set.id}
-                                className="flex flex-col gap-1 border-b border-line px-3 py-2.5 last:border-0"
-                              >
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="w-5 font-mono text-[11.5px] font-semibold text-muted tabular-nums">
-                                    #{ordinals[setIndex]}
-                                  </span>
-                                  <span className="font-mono text-[13.5px] font-bold tabular-nums">
-                                    {set.weight > 0 ? `${format(Number(set.weight))} × ` : ""}
-                                    {set.reps}
-                                  </span>
-                                  {set.rir !== null && (
-                                    <span className="rounded-sm bg-card px-1.5 py-0.5 font-mono text-[10.5px] text-muted tabular-nums">
-                                      RIR {set.rir}
-                                    </span>
-                                  )}
-                                  <SetTypeBadge type={set.setType} />
-                                </div>
-                                {set.notes && <p className="break-words pl-7 text-[12.5px] text-muted">{set.notes}</p>}
-                              </div>
-                            ))}
+                            {set.notes && <p className="break-words pl-7 text-[12.5px] text-muted">{set.notes}</p>}
                           </div>
-                        </details>
-                      );
-                    })}
+                        ))}
+                      </div>
+                    </details>
+                  );
+                })}
+
+                {workout.cardio?.map((session) => (
+                  <div
+                    key={session.id}
+                    className="flex items-center justify-between gap-3 border-t border-line px-5 py-3.5 transition-colors hover:bg-inner/40"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                      <span className="min-w-0 break-words text-[14px] font-semibold">
+                        <CardioName id={session.activity} />
+                      </span>
+                      <ExerciseGifButton exercise={session.activity} compact />
+                    </div>
+                    <span className="shrink-0 font-mono text-[15px] font-bold text-coral-text tabular-nums">
+                      {session.durationMin} <span className="font-sans text-[12px] font-normal text-muted">min</span>
+                    </span>
+                  </div>
+                ))}
 
                 {(feedbackItems.length > 0 || hasActiveCoach) && (
                   <div className="border-t border-line px-5 py-3">

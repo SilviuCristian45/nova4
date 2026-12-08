@@ -504,21 +504,26 @@ function InsertWorkoutContent() {
   }
 
   function handleFinish() {
-    if (mode === "strength" && sessionSets.length === 0) return;
-    if (mode === "cardio" && cardioEntries.length === 0) return;
+    if (sessionSets.length === 0 && cardioEntries.length === 0) return;
     if (submitGuard.current.busy) return;
 
     setError(null);
     restTimer.skip();
+    const resolvedMode: "strength" | "cardio" = sessionSets.length > 0 ? "strength" : "cardio";
     // The split of the logged sets, not whatever the picker shows now (like /offline).
-    const savedSplit = workoutSplit(sessionSets, split);
+    const savedSplit = resolvedMode === "strength" ? workoutSplit(sessionSets, split) : "CARDIO";
     const summaryInput: SummaryInput = {
       date: localDate(),
-      mode,
-      title: mode === "cardio" ? "Cardio" : workoutLabelText(savedSplit, t),
+      mode: resolvedMode,
+      title:
+        resolvedMode === "cardio"
+          ? "Cardio"
+          : cardioEntries.length > 0
+            ? `${workoutLabelText(savedSplit, t)} + Cardio`
+            : workoutLabelText(savedSplit, t),
       durationSec: time > 0 ? time : null,
-      sets: mode === "strength" ? sessionSets : [],
-      cardio: mode === "cardio" ? cardioEntries : [],
+      sets: sessionSets,
+      cardio: cardioEntries,
       recordIds: personalRecords,
     };
     const celebrate = (next = "/") => {
@@ -563,10 +568,10 @@ function InsertWorkoutContent() {
                 {
                   kind: "workout",
                   date: localDate(),
-                  mode,
+                  mode: resolvedMode,
                   split: savedSplit,
-                  sets: mode === "strength" ? positionSetNumbers(sessionSets) : [],
-                  cardio: mode === "cardio" ? cardioEntries : [],
+                  sets: positionSetNumbers(sessionSets),
+                  cardio: cardioEntries,
                 },
                 ownerId,
               );
@@ -602,7 +607,7 @@ function InsertWorkoutContent() {
             }
           }
           const result = await saveWorkout(
-            mode,
+            resolvedMode,
             savedSplit,
             localDate(),
             positionSetNumbers(sessionSets),
@@ -668,7 +673,8 @@ function InsertWorkoutContent() {
     );
   }
 
-  const hasEntries = (mode === "strength" && sessionSets.length > 0) || (mode === "cardio" && cardioEntries.length > 0);
+  const hasEntries = sessionSets.length > 0 || cardioEntries.length > 0;
+  const hasBoth = sessionSets.length > 0 && cardioEntries.length > 0;
   const activePlannedExercise = assignedPlan?.exercises.find((ex) => ex.exercise === exercise) ?? null;
   const totalVolumeKg = sessionSets.reduce((sum, s) => sum + (s.weight > 0 ? s.weight * s.reps : 0), 0);
   const totalCardioMin = cardioEntries.reduce((sum, c) => sum + c.durationMin, 0);
@@ -1006,22 +1012,26 @@ function InsertWorkoutContent() {
               <Text ro="Sesiunea curentă" en="Current session" />
             </Eyebrow>
             <span className="font-mono text-[11px] font-semibold text-muted tabular-nums">
-              {mode === "strength"
-                ? `${sessionSets.length} ${t("seturi", "sets")}`
-                : `${cardioEntries.length} ${t("intrări", "entries")}`}
+              {hasBoth
+                ? `${sessionSets.length} ${t("seturi", "sets")} · ${totalCardioMin}m cardio`
+                : sessionSets.length > 0 || mode === "strength"
+                  ? `${sessionSets.length} ${t("seturi", "sets")}`
+                  : `${cardioEntries.length} ${t("intrări", "entries")}`}
             </span>
           </div>
 
-          {mode === "strength" ? (
+          {(sessionSets.length > 0 || (mode === "strength" && cardioEntries.length === 0)) && (
             <SetRows
               rows={sessionSets.map((s, index) => ({
                 key: s.id, ordinal: ordinals[index], exercise: s.exercise, weightKg: s.weight, reps: s.reps,
                 rir: s.rir, setType: s.setType, notes: s.notes, record: personalRecords.has(s.id),
               }))}
               onRemove={(key) => setSessionSets((prev) => prev.filter((x) => x.id !== key))}
-              empty={t("Niciun set încă. Adaugă primul set din panoul din stânga.", "No sets yet. Log your first set to build this session.")}
+              empty={t("Niciun set încă. Poți combina greutăți și cardio în aceeași sesiune.", "No sets yet. You can combine strength and cardio in the same session.")}
             />
-          ) : (
+          )}
+
+          {(cardioEntries.length > 0 || (mode === "cardio" && sessionSets.length === 0)) && (
             <CardioRows
               rows={cardioEntries.map((c) => ({ key: c.id, activity: c.activity, durationMin: c.durationMin }))}
               onRemove={(key) => setCardioEntries((prev) => prev.filter((x) => x.id !== key))}
@@ -1033,7 +1043,9 @@ function InsertWorkoutContent() {
 
           {hasEntries && (
             <Button large icon={Save} onClick={handleFinish} busy={isSaving || saveLocked} className="mt-1 w-full">
-              <Text ro="Finalizează antrenamentul" en="Finish workout" />
+              {hasBoth
+                ? <Text ro="Finalizează (Forță + Cardio)" en="Finish (Strength + Cardio)" />
+                : <Text ro="Finalizează antrenamentul" en="Finish workout" />}
             </Button>
           )}
         </div>

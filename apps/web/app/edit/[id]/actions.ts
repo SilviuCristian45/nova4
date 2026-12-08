@@ -36,33 +36,28 @@ export async function updateWorkout(
   if (!user) return { error: t("Nu ești autentificat.", "You are not signed in.") };
 
   try {
+    const resolvedMode: "strength" | "cardio" = sets.length > 0 ? "strength" : "cardio";
     await serverApi(`/workouts/${encodeURIComponent(workoutId)}`, {
       method: "PATCH",
       body: {
-        mode,
-        split: mode === "strength" ? split : "CARDIO",
+        mode: resolvedMode,
+        split: resolvedMode === "strength" ? split : "CARDIO",
         date: performedOn,
-        sets:
-          mode === "strength"
-            ? sets.map((s, index) => ({
-                ...(s.id ? { id: s.id } : {}),
-                split: s.split || split,
-                exercise: s.exercise,
-                setNumber: index + 1,
-                reps: Number(s.reps),
-                weight: Number(s.weight),
-                rir: s.rir ?? null,
-                setType: s.setType || s.set_type || "Working Set",
-                notes: s.notes?.trim() ? s.notes.trim() : null,
-              }))
-            : [],
-        cardio:
-          mode === "cardio"
-            ? cardioEntries.map((c) => ({
-                activity: c.activity,
-                durationMin: Number(c.durationMin),
-              }))
-            : [],
+        sets: sets.map((s, index) => ({
+          ...(s.id ? { id: s.id } : {}),
+          split: s.split || split,
+          exercise: s.exercise,
+          setNumber: index + 1,
+          reps: Number(s.reps),
+          weight: Number(s.weight),
+          rir: s.rir ?? null,
+          setType: s.setType || s.set_type || "Working Set",
+          notes: s.notes?.trim() ? s.notes.trim() : null,
+        })),
+        cardio: cardioEntries.map((c) => ({
+          activity: c.activity,
+          durationMin: Number(c.durationMin),
+        })),
       },
     });
 

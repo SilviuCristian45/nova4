@@ -860,19 +860,19 @@ export class SyncService {
       throw new BadRequestException("Invalid workout performed_on date");
     }
 
-    const mode = payload.workout_mode === "cardio" ? "cardio" : "strength";
-    const splitRaw = typeof payload.split === "string" ? payload.split.trim() : "";
-    const split = mode === "cardio" ? "CARDIO" : splitRaw.slice(0, 100);
-    if (!split) throw new BadRequestException("Workout split is required");
-
     const sets = Array.isArray(payload.workout_sets) ? (payload.workout_sets as Record<string, unknown>[]) : [];
     const cardio = Array.isArray(payload.cardio_sessions) ? (payload.cardio_sessions as Record<string, unknown>[]) : [];
-    if (mode === "strength" && (sets.length === 0 || sets.length > 1000)) {
-      throw new BadRequestException("Strength workout must contain 1..1000 sets");
+    if (sets.length + cardio.length === 0) {
+      throw new BadRequestException("Workout must contain at least one set or cardio session");
     }
-    if (mode === "cardio" && (cardio.length === 0 || cardio.length > 1000)) {
-      throw new BadRequestException("Cardio workout must contain 1..1000 sessions");
+    if (sets.length > 1000 || cardio.length > 1000) {
+      throw new BadRequestException("Workout exceeds maximum allowed entries (1000)");
     }
+
+    const mode: "strength" | "cardio" = sets.length > 0 ? "strength" : "cardio";
+    const splitRaw = typeof payload.split === "string" ? payload.split.trim() : "";
+    const split = mode === "cardio" ? "CARDIO" : (splitRaw || "Full Body").slice(0, 100);
+    if (!split) throw new BadRequestException("Workout split is required");
 
     const existing: { user_id: string }[] = await manager.query(
       `SELECT user_id FROM public.workouts WHERE id = $1 LIMIT 1`,
@@ -918,47 +918,45 @@ export class SyncService {
     await manager.query(`DELETE FROM public.workout_sets WHERE workout_id = $1 AND user_id = $2`, [id, userId]);
     await manager.query(`DELETE FROM public.cardio_sessions WHERE workout_id = $1 AND user_id = $2`, [id, userId]);
 
-    if (mode === "strength") {
-      for (let i = 0; i < sets.length; i++) {
-        const s = sets[i];
-        const setId = assertUuid(s.id, "workout_set");
-        const exercise = typeof s.exercise === "string" ? s.exercise.trim().slice(0, 300) : "";
-        if (!exercise) throw new BadRequestException("Set exercise is required");
-        const setSplit = typeof s.split === "string" && s.split.trim() ? s.split.trim().slice(0, 100) : split;
-        const setNumber = Math.max(1, Math.trunc(toFiniteNumber(s.set_number, i + 1)));
-        const reps = Math.max(0, Math.trunc(toFiniteNumber(s.reps, 0)));
-        const weight = clamp(Math.round(toFiniteNumber(s.weight, 0) * 100) / 100, 0, 10000);
-        const rirRaw = s.rir === null || s.rir === undefined ? null : Math.trunc(Number(s.rir));
-        const rir = rirRaw !== null && Number.isInteger(rirRaw) && rirRaw >= 0 && rirRaw <= 5 ? rirRaw : null;
-        const setType =
-          typeof s.set_type === "string" && s.set_type.trim() ? s.set_type.trim().slice(0, 100) : "Working Set";
-        const notesRaw = typeof s.notes === "string" ? s.notes.trim() : "";
-        const notes = notesRaw ? notesRaw.slice(0, 99) : null;
-        const setCreatedAt = isoString(s.created_at);
+    for (let i = 0; i < sets.length; i++) {
+      const s = sets[i];
+      const setId = assertUuid(s.id, "workout_set");
+      const exercise = typeof s.exercise === "string" ? s.exercise.trim().slice(0, 300) : "";
+      if (!exercise) throw new BadRequestException("Set exercise is required");
+      const setSplit = typeof s.split === "string" && s.split.trim() ? s.split.trim().slice(0, 100) : split;
+      const setNumber = Math.max(1, Math.trunc(toFiniteNumber(s.set_number, i + 1)));
+      const reps = Math.max(0, Math.trunc(toFiniteNumber(s.reps, 0)));
+      const weight = clamp(Math.round(toFiniteNumber(s.weight, 0) * 100) / 100, 0, 10000);
+      const rirRaw = s.rir === null || s.rir === undefined ? null : Math.trunc(Number(s.rir));
+      const rir = rirRaw !== null && Number.isInteger(rirRaw) && rirRaw >= 0 && rirRaw <= 5 ? rirRaw : null;
+      const setType =
+        typeof s.set_type === "string" && s.set_type.trim() ? s.set_type.trim().slice(0, 100) : "Working Set";
+      const notesRaw = typeof s.notes === "string" ? s.notes.trim() : "";
+      const notes = notesRaw ? notesRaw.slice(0, 99) : null;
+      const setCreatedAt = isoString(s.created_at);
 
-        await manager.query(
-          `INSERT INTO public.workout_sets (
-             id, workout_id, user_id, split, exercise, set_number, reps, rir, set_type, created_at, weight, notes, is_pr
-           )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, false)`,
-          [setId, id, userId, setSplit, exercise, setNumber, reps, rir, setType, setCreatedAt, weight.toFixed(2), notes],
-        );
+      await manager.query(
+        `INSERT INTO public.workout_sets (
+           id, workout_id, user_id, split, exercise, set_number, reps, rir, set_type, created_at, weight, notes, is_pr
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, false)`,
+        [setId, id, userId, setSplit, exercise, setNumber, reps, rir, setType, setCreatedAt, weight.toFixed(2), notes],
+      );
+    }
+
+    for (const c of cardio) {
+      const cardioId = assertUuid(c.id, "cardio_session");
+      const activity = typeof c.activity === "string" ? c.activity.trim().slice(0, 120) : "";
+      const durationMin = Math.round(toFiniteNumber(c.duration_min, 0));
+      if (!activity || durationMin < 1 || durationMin > 1440) {
+        throw new BadRequestException("Invalid cardio session");
       }
-    } else {
-      for (const c of cardio) {
-        const cardioId = assertUuid(c.id, "cardio_session");
-        const activity = typeof c.activity === "string" ? c.activity.trim().slice(0, 120) : "";
-        const durationMin = Math.round(toFiniteNumber(c.duration_min, 0));
-        if (!activity || durationMin < 1 || durationMin > 1440) {
-          throw new BadRequestException("Invalid cardio session");
-        }
-        const cardioCreatedAt = isoString(c.created_at);
-        await manager.query(
-          `INSERT INTO public.cardio_sessions (id, workout_id, user_id, activity, duration_min, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [cardioId, id, userId, activity, durationMin, cardioCreatedAt],
-        );
-      }
+      const cardioCreatedAt = isoString(c.created_at);
+      await manager.query(
+        `INSERT INTO public.cardio_sessions (id, workout_id, user_id, activity, duration_min, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [cardioId, id, userId, activity, durationMin, cardioCreatedAt],
+      );
     }
   }
 

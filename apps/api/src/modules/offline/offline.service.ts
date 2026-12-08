@@ -190,18 +190,21 @@ export class OfflineService {
           ],
         );
       } else if (payload.kind === "workout") {
-        const split = payload.mode === "strength" ? payload.split : "CARDIO";
+        const setsList = Array.isArray(payload.sets) ? payload.sets : [];
+        const cardioList = Array.isArray(payload.cardio) ? payload.cardio : [];
+        const resolvedMode = setsList.length > 0 ? "strength" : "cardio";
+        const split = resolvedMode === "strength" ? (payload.split || "Push") : "CARDIO";
         const [workout] = await manager.query(
           `INSERT INTO public.workouts (user_id, performed_on, workout_mode, split, client_id)
            VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT (user_id, client_id) WHERE client_id IS NOT NULL DO NOTHING
            RETURNING id`,
-          [userId, payload.date, payload.mode, split, dto.id],
+          [userId, payload.date, resolvedMode, split, dto.id],
         );
 
         if (workout?.id) {
-          if (payload.mode === "strength") {
-            const setEntities = payload.sets.map((s) =>
+          if (setsList.length > 0) {
+            const setEntities = setsList.map((s) =>
               manager.create(WorkoutSetEntity, {
                 workoutId: workout.id,
                 userId,
@@ -217,8 +220,9 @@ export class OfflineService {
               }),
             );
             await manager.save(setEntities);
-          } else {
-            const cardioEntities = payload.cardio.map((c) =>
+          }
+          if (cardioList.length > 0) {
+            const cardioEntities = cardioList.map((c) =>
               manager.create(CardioSessionEntity, {
                 workoutId: workout.id,
                 userId,

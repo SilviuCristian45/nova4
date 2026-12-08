@@ -141,8 +141,14 @@ export class WorkoutsService {
     if (query.to && DATE_REGEX.test(query.to)) {
       qb.andWhere("w.performedOn <= :to", { to: query.to });
     }
-    if (query.mode === "strength" || query.mode === "cardio") {
-      qb.andWhere("w.workoutMode = :mode", { mode: query.mode });
+    if (query.mode === "cardio") {
+      qb.andWhere(
+        "(w.workoutMode = 'cardio' OR EXISTS (SELECT 1 FROM public.cardio_sessions cs WHERE cs.workout_id = w.id))",
+      );
+    } else if (query.mode === "strength") {
+      qb.andWhere(
+        "(w.workoutMode = 'strength' OR EXISTS (SELECT 1 FROM public.workout_sets ws WHERE ws.workout_id = w.id))",
+      );
     }
 
     const [rows, total] = await qb.getManyAndCount();
@@ -170,7 +176,8 @@ export class WorkoutsService {
     }
     this.validateModeEntries(dto.mode, dto.sets.length, dto.cardio.length);
 
-    const resolvedSplit = dto.mode === "strength" ? workoutSplit(dto.sets, dto.split.trim()) : "CARDIO";
+    const resolvedMode: "strength" | "cardio" = dto.sets.length > 0 ? "strength" : "cardio";
+    const resolvedSplit = resolvedMode === "strength" ? workoutSplit(dto.sets, dto.split.trim() || "Push") : "CARDIO";
 
     const { workoutId, prExercises } = await this.dataSource.transaction(async (manager) => {
       await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [userId]);
@@ -198,7 +205,7 @@ export class WorkoutsService {
       const workout = manager.create(WorkoutEntity, {
         userId,
         performedOn: dto.date,
-        workoutMode: dto.mode,
+        workoutMode: resolvedMode,
         split: resolvedSplit,
         programWorkoutId: dto.programWorkoutId ?? null,
         enrollmentId: dto.enrollmentId ?? null,
@@ -207,7 +214,7 @@ export class WorkoutsService {
 
       const detectedPrExercises: string[] = [];
 
-      if (dto.mode === "strength") {
+      if (dto.sets.length > 0) {
         // Compute previous best per exercise once before inserting this workout's sets.
         const uniqueExercises = [...new Set(dto.sets.map((s) => s.exercise.trim()))];
         const baselineByExercise = new Map<string, { weight: number; reps: number }>();
@@ -263,7 +270,9 @@ export class WorkoutsService {
           );
         }
         await manager.save(setEntities);
-      } else {
+      }
+
+      if (dto.cardio.length > 0) {
         const cardioEntities = dto.cardio.map((c) =>
           manager.create(CardioSessionEntity, {
             workoutId: workout.id,
@@ -331,14 +340,13 @@ export class WorkoutsService {
         throw new NotFoundException("Workout not found");
       }
 
-      workout.workoutMode = dto.mode;
-      workout.split = dto.mode === "strength" ? dto.split.trim() : "CARDIO";
+      const resolvedMode: "strength" | "cardio" = dto.sets.length > 0 ? "strength" : "cardio";
+      workout.workoutMode = resolvedMode;
+      workout.split = resolvedMode === "strength" ? dto.split.trim() || "Push" : "CARDIO";
       workout.performedOn = dto.date;
       await manager.save(workout);
 
-      if (dto.mode === "strength") {
-        await manager.delete(CardioSessionEntity, { workoutId: id, userId });
-
+      if (dto.sets.length > 0) {
         const existingSets = await manager.find(WorkoutSetEntity, { where: { workoutId: id, userId } });
         const existingById = new Map(existingSets.map((row) => [row.id, row]));
         const keptIds = new Set<string>();
@@ -398,8 +406,10 @@ export class WorkoutsService {
         if (toInsert.length > 0) await manager.save(toInsert);
       } else {
         await manager.delete(WorkoutSetEntity, { workoutId: id, userId });
-        await manager.delete(CardioSessionEntity, { workoutId: id, userId });
+      }
 
+      await manager.delete(CardioSessionEntity, { workoutId: id, userId });
+      if (dto.cardio.length > 0) {
         const cardioEntities = dto.cardio.map((c) =>
           manager.create(CardioSessionEntity, {
             workoutId: id,
@@ -515,8 +525,8 @@ export class WorkoutsService {
     const [summaryRow] = await this.dataSource.query(
       `SELECT
          COUNT(DISTINCT w.id)::int AS total_workouts,
-         COUNT(DISTINCT w.id) FILTER (WHERE w.workout_mode = 'strength')::int AS strength_workouts,
-         COUNT(DISTINCT w.id) FILTER (WHERE w.workout_mode = 'cardio')::int AS cardio_workouts
+         COUNT(DISTINCT w.id) FILTER (WHERE w.workout_mode = 'strength' OR EXISTS (SELECT 1 FROM public.workout_sets ws WHERE ws.workout_id = w.id))::int AS strength_workouts,
+         COUNT(DISTINCT w.id) FILTER (WHERE w.workout_mode = 'cardio' OR EXISTS (SELECT 1 FROM public.cardio_sessions cs WHERE cs.workout_id = w.id))::int AS cardio_workouts
        FROM public.workouts w
        WHERE ${whereSql}`,
       params,
@@ -644,12 +654,9 @@ export class WorkoutsService {
     };
   }
 
-  private validateModeEntries(mode: "strength" | "cardio", setsCount: number, cardioCount: number): void {
-    if (mode === "strength" && (setsCount === 0 || cardioCount > 0)) {
-      throw new BadRequestException("Strength workouts require at least one set and no cardio sessions");
-    }
-    if (mode === "cardio" && (cardioCount === 0 || setsCount > 0)) {
-      throw new BadRequestException("Cardio workouts require at least one cardio session and no sets");
+  private validateModeEntries(_mode: "strength" | "cardio", setsCount: number, cardioCount: number): void {
+    if (setsCount + cardioCount === 0) {
+      throw new BadRequestException("Workouts require at least one set or cardio session");
     }
   }
 }

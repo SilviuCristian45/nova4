@@ -23,32 +23,27 @@ export async function saveWorkout(
   if (!user) return { error: t("Nu ești autentificat.", "You are not signed in.") };
 
   try {
+    const resolvedMode: "strength" | "cardio" = sets.length > 0 ? "strength" : "cardio";
     await serverApi("/workouts", {
       method: "POST",
       body: {
-        mode,
-        split: mode === "strength" ? workoutSplit(sets, split) : "CARDIO",
+        mode: resolvedMode,
+        split: resolvedMode === "strength" ? workoutSplit(sets, split) : "CARDIO",
         date,
-        sets:
-          mode === "strength"
-            ? sets.map((s, index) => ({
-                split: s.split,
-                exercise: s.exercise,
-                setNumber: s.setNumber ?? index + 1,
-                reps: Number(s.reps),
-                weight: Number(s.weight),
-                rir: s.rir ?? null,
-                setType: s.setType,
-                notes: s.notes?.trim() ? s.notes.trim() : null,
-              }))
-            : [],
-        cardio:
-          mode === "cardio"
-            ? cardioEntries.map((c) => ({
-                activity: c.activity,
-                durationMin: Number(c.durationMin),
-              }))
-            : [],
+        sets: sets.map((s, index) => ({
+          split: s.split,
+          exercise: s.exercise,
+          setNumber: s.setNumber ?? index + 1,
+          reps: Number(s.reps),
+          weight: Number(s.weight),
+          rir: s.rir ?? null,
+          setType: s.setType,
+          notes: s.notes?.trim() ? s.notes.trim() : null,
+        })),
+        cardio: cardioEntries.map((c) => ({
+          activity: c.activity,
+          durationMin: Number(c.durationMin),
+        })),
         programWorkoutId: programLink?.programWorkoutId ?? null,
         enrollmentId: programLink?.enrollmentId ?? null,
       },

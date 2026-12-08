@@ -13,7 +13,7 @@ import { displayOrdinals } from "@/lib/set-numbering"
 import { editSetsFromRows } from "@/lib/workout-edit"
 import { cardioName } from "@/lib/exercise-catalog"
 import { CardioRows, SetRows } from "@/app/components/workout-parts"
-import { Button, Card, Field, Input, Message, Screen, Select } from "@/app/components/ui"
+import { Button, Card, Field, Input, Message, Screen, Segmented, Select } from "@/app/components/ui"
 import { useUnits } from "@/app/components/units-provider"
 
 export default function EditWorkoutForm({ initialWorkout }: { initialWorkout: any }) {
@@ -30,8 +30,8 @@ export default function EditWorkoutForm({ initialWorkout }: { initialWorkout: an
     : new Date().toISOString().split('T')[0]
   const [performedOn, setPerformedOn] = useState<string>(formattedDate)
 
-  const isCardio = initialWorkout.workout_mode === "cardio"
-  const [mode] = useState<"strength" | "cardio">(isCardio ? "cardio" : "strength")
+  const isCardioOnly = (initialWorkout.workout_sets?.length ?? 0) === 0 && initialWorkout.workout_mode === "cardio"
+  const [mode, setMode] = useState<"strength" | "cardio">(isCardioOnly ? "cardio" : "strength")
   
   // Date existente
   const mappedSets = editSetsFromRows(initialWorkout.workout_sets || [])
@@ -44,8 +44,12 @@ export default function EditWorkoutForm({ initialWorkout }: { initialWorkout: an
   const [cardioEntries, setCardioEntries] = useState<any[]>(mappedCardio)
 
   // Formular Strength
-  const [split, setSplit] = useState<Split>(initialWorkout.split || "Push")
-  const [availableExercises, setAvailableExercises] = useState<string[]>(getExercisesForSplit(initialWorkout.split || "Push"))
+  const initialSplit: Split =
+    initialWorkout.split && initialWorkout.split !== "CARDIO" && SPLITS.includes(initialWorkout.split)
+      ? initialWorkout.split
+      : "Push"
+  const [split, setSplit] = useState<Split>(initialSplit)
+  const [availableExercises, setAvailableExercises] = useState<string[]>(getExercisesForSplit(initialSplit))
   const [exercise, setExercise] = useState(availableExercises[0])
   const [weight, setWeight] = useState("")
   const [reps, setReps] = useState("")
@@ -115,6 +119,15 @@ export default function EditWorkoutForm({ initialWorkout }: { initialWorkout: an
         </Field>
       </Card>
 
+      <Segmented
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: "strength", label: sessionSets.length ? `${t("Forță", "Strength")} (${sessionSets.length})` : t("Forță", "Strength") },
+          { value: "cardio", label: cardioEntries.length ? `Cardio (${cardioEntries.length})` : "Cardio" },
+        ]}
+      />
+
       {mode === "strength" ? (
         <form onSubmit={handleAddSet}>
           <Card>
@@ -179,9 +192,9 @@ export default function EditWorkoutForm({ initialWorkout }: { initialWorkout: an
 
       <div className="flex min-w-0 flex-col gap-4 lg:gap-5">
       <h2 className="mt-2 pl-0.5 text-[13px] font-medium text-muted lg:mt-0">
-        <Text ro="Seturi existente" en="Existing sets" />
+        <Text ro="Intrări în sesiune" en="Session entries" />
       </h2>
-      {mode === "strength" ? (
+      {(sessionSets.length > 0 || (mode === "strength" && cardioEntries.length === 0)) && (
         <SetRows
           rows={sessionSets.map((s, idx) => ({
             key: s.id, ordinal: ordinals[idx], exercise: s.exercise, weightKg: Number(s.weight), reps: s.reps,
@@ -190,7 +203,8 @@ export default function EditWorkoutForm({ initialWorkout }: { initialWorkout: an
           onRemove={(key) => setSessionSets((prev) => prev.filter((x) => x.id !== key))}
           empty={t("Niciun set.", "No sets.")}
         />
-      ) : (
+      )}
+      {(cardioEntries.length > 0 || (mode === "cardio" && sessionSets.length === 0)) && (
         <CardioRows
           rows={cardioEntries.map((c) => ({ key: c.id, activity: c.activity, durationMin: c.durationMin }))}
           onRemove={(key) => setCardioEntries((prev) => prev.filter((x) => x.id !== key))}
@@ -200,7 +214,7 @@ export default function EditWorkoutForm({ initialWorkout }: { initialWorkout: an
 
       {error && <Message>{error}</Message>}
 
-      <Button large icon={Save} onClick={handleFinish} busy={isSaving} className="mt-4">
+      <Button large icon={Save} onClick={handleFinish} busy={isSaving} disabled={sessionSets.length + cardioEntries.length === 0} className="mt-4">
         <Text ro="Salvează modificările" en="Save changes" />
       </Button>
       </div>
