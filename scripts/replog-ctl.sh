@@ -230,7 +230,7 @@ cmd_backup() {
   mkdir -p "$out_dir"
   archive="${out_dir%/}/replog-backup-${stamp}.tar.gz"
   work_dir="$(mktemp -d)"
-  trap 'rm -rf "$work_dir"' RETURN
+  trap "rm -rf '$work_dir'" RETURN
 
   step "Creating RepLog backup ($archive)"
 
@@ -277,7 +277,7 @@ cmd_restore() {
 
   local work_dir
   work_dir="$(mktemp -d)"
-  trap 'rm -rf "$work_dir"' RETURN
+  trap "rm -rf '$work_dir'" RETURN
 
   step "Restoring RepLog from $archive"
   tar -xzf "$archive" -C "$work_dir"
