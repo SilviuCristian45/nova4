@@ -7,6 +7,7 @@ import {
   Award,
   BookOpen,
   Check,
+  Clock,
   Copy,
   Download,
   Dumbbell,
@@ -366,6 +367,10 @@ export function LandingPage() {
                   {t("Descarcă APK Android (Releases)", "Download Android APK (Releases)")}
                   <ExternalLink className="size-3 text-muted" />
                 </a>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-gold-border bg-gold-soft px-3.5 py-2 text-gold-text">
+                  <Clock className="size-3.5" />
+                  {t("iOS · În lucru", "iOS · In progress")}
+                </span>
                 <a
                   href={LINKS.githubWeb}
                   target="_blank"
@@ -608,6 +613,10 @@ export function LandingPage() {
                     <Smartphone className="size-3.5" />
                     Android APK · nova3
                   </span>
+                  <span className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-black/75 px-3 py-1 font-mono text-[11px] font-semibold text-gold backdrop-blur-md">
+                    <Clock className="size-3" />
+                    {t("iOS · În lucru", "iOS · In progress")}
+                  </span>
                 </div>
               </div>
             </div>
@@ -615,7 +624,7 @@ export function LandingPage() {
             <div className="flex flex-col gap-5 lg:col-span-6">
               <div className="space-y-2">
                 <p className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-coral-text">
-                  {t("Aplicație nativă Android (Offline-First)", "Native Android App (Offline-First)")}
+                  {t("Aplicație mobilă · Android Live · iOS în lucru", "Mobile App · Android Live · iOS in progress")}
                 </p>
                 <h2 className="text-[28px] font-extrabold leading-tight tracking-[-0.035em] sm:text-[34px]">
                   {t(
@@ -667,6 +676,21 @@ export function LandingPage() {
                   <Github className="size-4" />
                   {t("Vezi codul nova3", "View nova3 source")}
                 </a>
+              </div>
+
+              <div className="flex items-start gap-2.5 rounded-[14px] border border-gold-border bg-gold-soft px-3.5 py-3 text-[12.5px] leading-relaxed text-foreground">
+                <Clock className="mt-0.5 size-4 shrink-0 text-gold-text" />
+                <p>
+                  <span className="font-semibold text-gold-text">
+                    {t("iOS este încă în lucru: ", "iOS is still in progress: ")}
+                  </span>
+                  <span className="text-soft">
+                    {t(
+                      "build-ul nativ pentru iPhone/iPad este în dezvoltare. Până la lansare, poți instala RepLog Web (PWA) direct pe ecranul principal din Safari.",
+                      "the native iPhone/iPad build is currently in development. In the meantime, you can install RepLog Web (PWA) straight to your home screen from Safari.",
+                    )}
+                  </span>
+                </p>
               </div>
             </div>
           </div>
@@ -859,6 +883,10 @@ export function LandingPage() {
             <a href={LINKS.androidReleases} target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-foreground">
               APK Releases
             </a>
+            <span className="inline-flex items-center gap-1 font-mono text-[11.5px] text-gold-text">
+              <Clock className="size-3" />
+              {t("iOS în lucru", "iOS in progress")}
+            </span>
             <a href={LINKS.nativeGuide} target="_blank" rel="noopener noreferrer" className="transition-colors hover:text-foreground">
               Self-Hosting
             </a>

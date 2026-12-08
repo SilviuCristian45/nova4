@@ -113,8 +113,13 @@ export function AppShell({
     !signedIn ||
     STANDALONE_PATHS.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 
-  if (!signedIn && pathname === "/") {
-    return <div className="flex min-h-dvh flex-col">{children}</div>;
+  if ((!signedIn && pathname === "/") || pathname === "/login" || pathname === "/register") {
+    return (
+      <div className="flex min-h-dvh flex-col">
+        <OfflineStatus />
+        {children}
+      </div>
+    );
   }
 
   if (isStandalone) {

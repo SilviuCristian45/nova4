@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { BrandMark } from "@/app/components/brand-mark";
+import { ArrowRight, Eye, EyeOff, Lock, Mail, User } from "lucide-react";
+import { AuthShell } from "@/app/components/auth-shell";
 import { Text, useLanguage } from "@/app/components/language-provider";
-import { Button, Card, CardTitle, Eyebrow, Field, Input, Message, Segmented } from "@/app/components/ui";
+import { Button, Field, Input, Message, Segmented } from "@/app/components/ui";
 import type { UserRole } from "@/lib/coach/types";
 import { registerUser } from "./actions";
 
@@ -16,6 +17,7 @@ export function RegisterForm({ allowCoachSignup }: { allowCoachSignup: boolean }
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   async function handleAction(formData: FormData) {
     setIsPending(true);
@@ -36,74 +38,126 @@ export function RegisterForm({ allowCoachSignup }: { allowCoachSignup: boolean }
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-[400px] flex-1 flex-col justify-center gap-6 px-5 py-10 text-foreground">
-      <div className="flex flex-col gap-2">
-        <BrandMark size="lg" />
-        <div className="mt-2 flex flex-col gap-1">
-          <Eyebrow>RepLog OS</Eyebrow>
-          <h1 className="text-[30px] font-bold leading-tight tracking-[-0.035em]">
-            <Text ro="Creează un cont" en="Create an account" />
-          </h1>
-          <p className="text-[13.5px] text-muted">
-            <Text ro="Antrenamente, nutriție și coaching într-un singur loc." en="Training, nutrition, and coaching in one place." />
-          </p>
-        </div>
-      </div>
+    <AuthShell
+      mode="register"
+      eyebrowRo="RepLog OS · Cont nou"
+      eyebrowEn="RepLog OS · New account"
+      titleRo="Creează-ți contul"
+      titleEn="Create your account"
+      subtitleRo="Antrenamente, nutriție, poze criptate și coaching într-un singur loc."
+      subtitleEn="Training, nutrition, encrypted progress photos, and coaching in one place."
+    >
+      <form action={handleAction} className="flex flex-col gap-4">
+        {allowCoachSignup && (
+          <div className="flex flex-col gap-1.5">
+            <span className="pl-0.5 text-[12.5px] font-medium text-muted">
+              <Text ro="Tip cont" en="Account type" />
+            </span>
+            <input type="hidden" name="role" value={role} />
+            <Segmented
+              inCard
+              label={t("Tip cont", "Account type")}
+              value={role}
+              onChange={setRole}
+              options={[
+                { value: "client", label: t("Client", "Client") },
+                { value: "coach", label: t("Antrenor", "Coach") },
+              ]}
+            />
+          </div>
+        )}
 
-      <Card>
-        <CardTitle description={<Text ro="Înregistrează-te pentru a începe" en="Sign up to start tracking" />}>
-          <Text ro="Cont nou" en="New account" />
-        </CardTitle>
-        <form action={handleAction} className="flex flex-col gap-3.5">
-          {allowCoachSignup && (
-            <div className="flex flex-col gap-1.5">
-              <span className="pl-0.5 text-[12.5px] font-medium text-muted">
-                <Text ro="Tip cont" en="Account type" />
-              </span>
-              <input type="hidden" name="role" value={role} />
-              <Segmented
-                inCard
-                label={t("Tip cont", "Account type")}
-                value={role}
-                onChange={setRole}
-                options={[
-                  { value: "client", label: t("Client", "Client") },
-                  { value: "coach", label: t("Antrenor", "Coach") },
-                ]}
+        {allowCoachSignup && role === "coach" && (
+          <Field label={<Text ro="Nume afișat (antrenor)" en="Display name (coach)" />} htmlFor="displayName">
+            <div className="relative">
+              <User
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted"
               />
-            </div>
-          )}
-          {allowCoachSignup && role === "coach" && (
-            <Field label={<Text ro="Nume afișat (antrenor)" en="Display name (coach)" />} htmlFor="displayName">
               <Input
                 id="displayName"
                 name="displayName"
                 type="text"
                 maxLength={80}
                 placeholder={t("ex. Alex Popescu", "e.g. Alex Smith")}
+                className="pl-10"
               />
-            </Field>
-          )}
-          <Field label={<Text ro="E-mail" en="Email" />} htmlFor="email">
-            <Input id="email" name="email" type="email" required autoComplete="email" placeholder="name@example.com" />
+            </div>
           </Field>
-          <Field label={<Text ro="Parolă" en="Password" />} htmlFor="password">
-            <Input id="password" name="password" type="password" required minLength={6} autoComplete="new-password" placeholder="••••••••" />
-          </Field>
-          {error && <Message>{error}</Message>}
-          {info && <Message tone="lime">{info}</Message>}
-          <Button type="submit" busy={isPending} className="mt-1 w-full">
-            {isPending ? <Text ro="Se creează contul..." en="Creating account..." /> : <Text ro="Înregistrare" en="Sign up" />}
-          </Button>
-        </form>
-      </Card>
+        )}
 
-      <p className="text-center text-[13.5px] text-muted">
-        <Text ro="Ai deja un cont?" en="Already have an account?" />{" "}
-        <Link href="/login" className="font-semibold text-lime-text transition-opacity hover:opacity-80">
-          <Text ro="Autentificare" en="Sign in" />
-        </Link>
-      </p>
-    </main>
+        <Field label={<Text ro="E-mail" en="Email" />} htmlFor="email">
+          <div className="relative">
+            <Mail
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted"
+            />
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="name@example.com"
+              className="pl-10"
+            />
+          </div>
+        </Field>
+
+        <Field
+          label={<Text ro="Parolă" en="Password" />}
+          htmlFor="password"
+        >
+          <div className="relative">
+            <Lock
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted"
+            />
+            <Input
+              id="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              required
+              minLength={6}
+              autoComplete="new-password"
+              placeholder="••••••••"
+              className="pr-11 pl-10"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? t("Ascunde parola", "Hide password") : t("Arată parola", "Show password")}
+              className="absolute top-1/2 right-2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-sm text-muted transition-colors hover:bg-control hover:text-foreground"
+            >
+              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
+          <p className="pl-0.5 text-[11.5px] text-muted">
+            <Text ro="Minim 6 caractere" en="At least 6 characters" />
+          </p>
+        </Field>
+
+        {error && <Message>{error}</Message>}
+        {info && <Message tone="lime">{info}</Message>}
+
+        <Button type="submit" large busy={isPending} className="mt-1 w-full">
+          {isPending ? (
+            <Text ro="Se creează contul..." en="Creating account..." />
+          ) : (
+            <>
+              <Text ro="Creează cont gratuit" en="Create free account" />
+              <ArrowRight className="size-4" />
+            </>
+          )}
+        </Button>
+
+        <p className="pt-1 text-center text-[13px] text-muted">
+          <Text ro="Ai deja un cont?" en="Already have an account?" />{" "}
+          <Link href="/login" className="font-semibold text-lime-text transition-opacity hover:opacity-80">
+            <Text ro="Autentificare" en="Sign in" />
+          </Link>
+        </p>
+      </form>
+    </AuthShell>
   );
 }

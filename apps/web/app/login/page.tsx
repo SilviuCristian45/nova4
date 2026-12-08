@@ -3,9 +3,10 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { BrandMark } from "@/app/components/brand-mark";
-import { Text } from "@/app/components/language-provider";
-import { Button, Card, CardTitle, Eyebrow, Field, Input, Message } from "@/app/components/ui";
+import { ArrowRight, Eye, EyeOff, Lock, Mail } from "lucide-react";
+import { AuthShell } from "@/app/components/auth-shell";
+import { Text, useLanguage } from "@/app/components/language-provider";
+import { Button, Field, Input, Message } from "@/app/components/ui";
 import { loginUser } from "./action";
 
 function safeNextPath(raw: string | null): string {
@@ -16,8 +17,10 @@ function safeNextPath(raw: string | null): string {
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { t } = useLanguage();
   const [error, setError] = useState<string | null>(null);
   const [isPending, setIsPending] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   async function handleAction(formData: FormData) {
     setIsPending(true);
@@ -34,45 +37,81 @@ function LoginForm() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-[400px] flex-1 flex-col justify-center gap-6 px-5 py-10 text-foreground">
-      <div className="flex flex-col gap-2">
-        <BrandMark size="lg" />
-        <div className="mt-2 flex flex-col gap-1">
-          <Eyebrow>RepLog OS</Eyebrow>
-          <h1 className="text-[30px] font-bold leading-tight tracking-[-0.035em]">
-            <Text ro="Bine ai revenit" en="Welcome back" />
-          </h1>
-          <p className="text-[13.5px] text-muted">
-            <Text ro="Fiecare set contează. Depășește-te la fiecare sesiune." en="Track every set. Beat every session." />
-          </p>
-        </div>
-      </div>
+    <AuthShell
+      mode="login"
+      eyebrowRo="RepLog OS · Acces cont"
+      eyebrowEn="RepLog OS · Account access"
+      titleRo="Bine ai revenit"
+      titleEn="Welcome back"
+      subtitleRo="Introdu e-mailul și parola pentru a intra în dashboard."
+      subtitleEn="Enter your email and password to open your dashboard."
+    >
+      <form action={handleAction} className="flex flex-col gap-4">
+        <Field label={<Text ro="E-mail" en="Email" />} htmlFor="email">
+          <div className="relative">
+            <Mail
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted"
+            />
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              required
+              autoComplete="email"
+              placeholder="name@example.com"
+              className="pl-10"
+            />
+          </div>
+        </Field>
 
-      <Card>
-        <CardTitle description={<Text ro="Introdu credențialele pentru a continua" en="Enter your credentials to continue" />}>
-          <Text ro="Autentificare" en="Sign in" />
-        </CardTitle>
-        <form action={handleAction} className="flex flex-col gap-3.5">
-          <Field label={<Text ro="E-mail" en="Email" />} htmlFor="email">
-            <Input id="email" name="email" type="email" required autoComplete="email" placeholder="name@example.com" />
-          </Field>
-          <Field label={<Text ro="Parolă" en="Password" />} htmlFor="password">
-            <Input id="password" name="password" type="password" required autoComplete="current-password" placeholder="••••••••" />
-          </Field>
-          {error && <Message>{error}</Message>}
-          <Button type="submit" busy={isPending} className="mt-1 w-full">
-            {isPending ? <Text ro="Se autentifică..." en="Signing in..." /> : <Text ro="Autentificare" en="Sign in" />}
-          </Button>
-        </form>
-      </Card>
+        <Field label={<Text ro="Parolă" en="Password" />} htmlFor="password">
+          <div className="relative">
+            <Lock
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted"
+            />
+            <Input
+              id="password"
+              name="password"
+              type={showPassword ? "text" : "password"}
+              required
+              autoComplete="current-password"
+              placeholder="••••••••"
+              className="pr-11 pl-10"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? t("Ascunde parola", "Hide password") : t("Arată parola", "Show password")}
+              className="absolute top-1/2 right-2 inline-flex size-8 -translate-y-1/2 items-center justify-center rounded-sm text-muted transition-colors hover:bg-control hover:text-foreground"
+            >
+              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          </div>
+        </Field>
 
-      <p className="text-center text-[13.5px] text-muted">
-        <Text ro="Nu ai un cont?" en="Don't have an account?" />{" "}
-        <Link href="/register" className="font-semibold text-lime-text transition-opacity hover:opacity-80">
-          <Text ro="Creează unul" en="Create one" />
-        </Link>
-      </p>
-    </main>
+        {error && <Message>{error}</Message>}
+
+        <Button type="submit" large busy={isPending} className="mt-1 w-full">
+          {isPending ? (
+            <Text ro="Se autentifică..." en="Signing in..." />
+          ) : (
+            <>
+              <Text ro="Autentificare" en="Sign in" />
+              <ArrowRight className="size-4" />
+            </>
+          )}
+        </Button>
+
+        <p className="pt-1 text-center text-[13px] text-muted">
+          <Text ro="Nu ai încă un cont?" en="Don't have an account yet?" />{" "}
+          <Link href="/register" className="font-semibold text-lime-text transition-opacity hover:opacity-80">
+            <Text ro="Creează unul gratuit" en="Create one free" />
+          </Link>
+        </p>
+      </form>
+    </AuthShell>
   );
 }
 
