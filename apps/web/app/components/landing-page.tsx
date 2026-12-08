@@ -312,26 +312,26 @@ export function LandingPage() {
       ],
     },
     coaching: {
-      labelRo: "Coaching & Săli QR",
-      labelEn: "Coaching & QR Gyms",
+      labelRo: "Coaching, Săli & Admin",
+      labelEn: "Coaching, Gyms & Admin",
       icon: Award,
-      badgeRo: "Pentru sportivi, antrenori & săli",
-      badgeEn: "For athletes, coaches & gyms",
-      titleRo: "De la antrenament solo la studio de coaching și acces QR",
-      titleEn: "From solo lifter to coaching studio and QR gym desk",
+      badgeRo: "Pentru sportivi, antrenori, săli & administratori",
+      badgeEn: "For athletes, coaches, gyms & admins",
+      titleRo: "De la antrenament solo la coaching, săli QR și conturi de Admin cu control complet",
+      titleEn: "From solo lifting to coaching, QR gyms, and full-access Admin accounts",
       descRo:
-        "Antrenorii pot construi programe pe săptămâni și planuri alimentare, pot trimite link-uri de plan și pot revizui check-in-urile clienților. Sălile au modul complet de abonamente și check-in cu cod QR.",
+        "Antrenorii construiesc programe pe săptămâni și planuri alimentare, sălile au check-in QR și abonamente, iar conturile de Admin au acces complet la administrarea utilizatorilor, resetări de parole, roluri și săli.",
       descEn:
-        "Coaches can build multi-week workout programs and meal plans, share plan links, and review weekly client check-ins. Gyms get built-in memberships and QR front-desk check-ins.",
+        "Coaches build multi-week workout and meal plans, gyms get QR front-desk check-ins and memberships, and Admin accounts get full control over user accounts, password resets, roles, and gym management.",
       bullets: [
-        { ro: "Programe pe săptămâni și planuri alimentare asignate direct clienților", en: "Multi-week workout programs & meal plans assigned to clients" },
-        { ro: "Review săptămânal cu feedback direct de la antrenor și notificări live", en: "Weekly check-in review with direct coach feedback & notifications" },
-        { ro: "Modul Sală & Recepție cu scanare QR, abonamente și prezențe", en: "Gym & Front-Desk module with QR scanning, memberships & visits" },
+        { ro: "Conturi de Admin cu acces complet la conturi, resetare parole, roluri și gestionare săli", en: "Admin accounts with full access to users, password resets, roles, and gym management" },
+        { ro: "Programe pe săptămâni și planuri alimentare asignate clienților + review săptămânal", en: "Multi-week workout programs & meal plans assigned to clients + weekly review" },
+        { ro: "Modul Sală & Recepție cu scanare QR, abonamente și prezențe live", en: "Gym & Front-Desk module with QR scanning, memberships & live visits" },
       ],
       metrics: [
+        { value: "Admin", labelRo: "Control complet conturi & resetare parole", labelEn: "Full account control & password resets" },
         { value: "Coach", labelRo: "Studio complet de clienți & planuri", labelEn: "Full client & plan studio" },
         { value: "QR Desk", labelRo: "Check-in instant la recepția sălii", labelEn: "Instant front-desk QR check-in" },
-        { value: "RO / EN", labelRo: "Interfață completă bilingvă", labelEn: "Full bilingual interface" },
       ],
     },
   };
@@ -471,12 +471,12 @@ export function LandingPage() {
     {
       icon: Database,
       tone: "lime",
-      eyebrowRo: "Documentație fără AI",
-      eyebrowEn: "Human-operable docs",
-      titleRo: "Runbook complet de producție",
-      titleEn: "Complete Production Ops Runbook",
-      descRo: "Deploy, rollback, creare utilizatori, resetare parole, backup & restore PostgreSQL + vault criptat și build APK documentate pas cu pas în fișiere Markdown.",
-      descEn: "Deploy, rollback, user management, password resets, PostgreSQL + encrypted vault backup/restore, and APK builds fully documented in Markdown.",
+      eyebrowRo: "Panou Admin & Runbook",
+      eyebrowEn: "Admin Panel & Runbook",
+      titleRo: "Conturi Admin cu acces complet + Ops Docs",
+      titleEn: "Full-Access Admin Accounts + Ops Docs",
+      descRo: "Creează conturi de Admin / Super-Admin cu acces total la utilizatori, resetări parole, roluri (Client/Antrenor/Sală) și săli, plus runbook complet pentru backup, restore și rollback.",
+      descEn: "Create Admin / Super-Admin accounts with full access to users, password resets, roles (Client/Coach/Gym), and gyms, plus complete Markdown runbooks for backup, restore, and rollback.",
     },
   ];
 

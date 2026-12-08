@@ -114,12 +114,7 @@ export function AppShell({
     STANDALONE_PATHS.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 
   if ((!signedIn && pathname === "/") || pathname === "/login" || pathname === "/register") {
-    return (
-      <div className="flex min-h-dvh flex-col">
-        <OfflineStatus />
-        {children}
-      </div>
-    );
+    return <div className="flex min-h-dvh flex-col">{children}</div>;
   }
 
   if (isStandalone) {
@@ -135,7 +130,7 @@ export function AppShell({
             <ThemeToggle compact />
           </div>
         </div>
-        <OfflineStatus />
+        {signedIn && <OfflineStatus />}
         <div className="flex flex-1 flex-col">{children}</div>
       </div>
     );

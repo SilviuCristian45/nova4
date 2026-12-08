@@ -1,17 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { RefreshCw, WifiOff } from "lucide-react";
 import { useOffline } from "@/lib/offline/client";
 import { useLanguage } from "./language-provider";
 import { pageWidth } from "./ui";
 
+const HIDDEN_PATHS = new Set(["/", "/login", "/register"]);
+
 // Quiet by default when online & synced; surfaces a crisp telemetry strip only when
 // offline, syncing, carrying queued mutations, or encountering a sync error.
 export function OfflineStatus() {
+  const pathname = usePathname();
   const { t } = useLanguage();
   const { ready, online, syncing, pending, error, sync } = useOffline();
-  if (!ready) return null;
+  if (!ready || HIDDEN_PATHS.has(pathname)) return null;
 
   const needsAttention = !online || syncing || pending > 0 || Boolean(error);
   if (!needsAttention) return null;
