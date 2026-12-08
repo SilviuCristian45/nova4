@@ -136,9 +136,10 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  const isPublicLanding = path === "/";
   const isAuthPage = path.startsWith("/login") || path.startsWith("/register");
 
-  if (!user && !isAuthPage) {
+  if (!user && !isAuthPage && !isPublicLanding) {
     const url = request.nextUrl.clone();
     const nextPath = `${request.nextUrl.pathname}${request.nextUrl.search}`;
     url.pathname = "/login";

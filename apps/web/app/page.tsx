@@ -32,6 +32,7 @@ import { getUserTargets } from "./meals/action";
 import StepsInput from "./components/steps-input";
 import WeightInput from "./components/weight-input";
 import CheckinCard from "./components/checkin-card";
+import { LandingPage } from "./components/landing-page";
 import { Badge, Card, Eyebrow, ProgressBar, Screen, TextLink, buttonClass, cx } from "./components/ui";
 
 export const dynamic = "force-dynamic";
@@ -156,19 +157,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const user = await getSessionUser();
 
   if (!user) {
-    return (
-      <Screen back={false} className="min-h-dvh justify-center text-center">
-        <h1 className="text-[28px] font-bold tracking-[-0.03em]">
-          <Text ro="Sesiune expirată" en="Session expired" />
-        </h1>
-        <p className="text-muted">
-          <Text ro="Trebuie să te loghezi din nou pentru a continua." en="Please sign in again to continue." />
-        </p>
-        <Link href="/login" className={buttonClass({ className: "mx-auto" })}>
-          <Text ro="Mergi la login" en="Go to sign in" />
-        </Link>
-      </Screen>
-    );
+    return <LandingPage />;
   }
 
   const today = localDate();
