@@ -689,6 +689,38 @@ EOF
 
   write_install_conf "native" "native"
   install_management_cli
+
+  # Automated weekly backup (PostgreSQL + encrypted photos + env), retaining the 4 newest archives.
+  cat > /etc/systemd/system/replog-backup.service <<EOF
+[Unit]
+Description=RepLog weekly backup (PostgreSQL + encrypted storage + env)
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+Nice=15
+IOSchedulingClass=idle
+ExecStart=/usr/local/bin/replog backup ${DATA_DIR}/backups
+ExecStartPost=/bin/bash -c 'ls -1t ${DATA_DIR}/backups/replog-backup-*.tar.gz 2>/dev/null | tail -n +5 | xargs -r rm -f'
+EOF
+
+  cat > /etc/systemd/system/replog-backup.timer <<'EOF'
+[Unit]
+Description=Run RepLog weekly backup every Sunday at 03:30 UTC
+
+[Timer]
+OnCalendar=Sun *-*-* 03:30:00
+RandomizedDelaySec=900
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+  systemctl daemon-reload
+  systemctl enable --now replog-backup.timer
+  ok "Enabled weekly backup timer (replog-backup.timer, retains 4 newest archives)"
 }
 
 # ---------------------------------------------------------------------------
