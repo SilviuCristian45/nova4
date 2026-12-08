@@ -16,11 +16,13 @@ Acest ghid folosește **Varianta 3**: construiești totul pe PC (într-un contai
 - **Docker Desktop** (pornit doar pe PC, pentru compilarea binarelor Linux glibc)
 - **OpenSSH client** (`ssh` și `scp` în `PATH`)
 
-### Pe VPS (Ubuntu 22.04/24.04 sau Debian 12+, x86-64 sau ARM64)
+### Pe VPS (Ubuntu 20.04/22.04/24.04 sau Debian 11/12+, x86-64 sau ARM64)
 - Acces SSH cu user care are `sudo`
 - **DNS**: record `A` pentru `DOMAIN` îndreptat spre IP-ul VPS-ului
 - **Porturi deschise**: `22`, `80`, `443` *(pe Oracle Cloud OCI, deschide 80/443 atât în Security List, cât și în `iptables`)*
 - *(Recomandat)* 1–2 GB Swap ca plasă de siguranță
+
+> Pentru manualul complet de operare zilnică (rollback, backup/restore, creare/blocare/resetare useri, Caddy multi-site și depanare incidente), vezi **[ops-runbook.md](./ops-runbook.md)**.
 
 ---
 
@@ -32,15 +34,18 @@ Copy-Item .env.deploy.example .env.deploy
 
 Completează `.env.deploy` (fișierul este ignorat de Git):
 ```dotenv
-VPS_HOST=ubuntu@<IP_VPS>
+VPS_HOST=oracle
 VPS_PORT=22
-VPS_SSH_KEY=C:/Users/Admin/.ssh/vps.key
+VPS_SSH_KEY=
 VPS_PLATFORM=linux/amd64
-VPS_DOMAIN=fit.exemplu.ro
+VPS_NODE_IMAGE=node:22-bullseye-slim
+VPS_DOMAIN=sgym.duckdns.org
 VPS_ADMIN_EMAIL=tu@exemplu.ro
 ```
 
-*(Pentru VPS ARM64, de ex. Oracle Ampere `A1.Flex`, setează `VPS_PLATFORM=linux/arm64`.)*
+- Pentru **Ubuntu 20.04 (glibc 2.31) + Node 22**, păstrează `VPS_NODE_IMAGE=node:22-bullseye-slim`.
+- Pentru **Ubuntu 22.04/24.04 + Node 24**, folosește `VPS_NODE_IMAGE=node:24-bookworm-slim` (sau lasă gol).
+- Pentru **VPS ARM64** (de ex. Oracle Ampere `A1.Flex`), setează `VPS_PLATFORM=linux/arm64`.
 
 ---
 
@@ -54,11 +59,11 @@ Ce face automat:
 1. Pe PC: compilează `shared` + `api` + `web` (standalone + toate GIF-urile) într-un container Debian (`node:24-bookworm-slim`) și generează `deploy-out/replog-native-bundle.tar.gz`.
 2. Urcă prin `scp` arhiva și `scripts/install.sh` în `/tmp/` pe VPS.
 3. Pe VPS (prima oară):
-   - Instalează **PostgreSQL 17**, **Node.js 24**, **Caddy**.
+   - Păstrează Node.js existent dacă este `≥ 22` (altfel instalează Node.js 24); instalează PostgreSQL (distro PG 12 pe Ubuntu 20.04/Debian 11 cu `pgcrypto`, sau PG 17 din PGDG pe Ubuntu 22.04+/Debian 12+) și Caddy.
    - Detectează automat RAM ≤ 1.5 GB și aplică tuning low-memory pentru PostgreSQL (`shared_buffers=32MB`, `max_connections=25`) + limite Node (`224 MB` API, `192 MB` Web).
-   - Generează secretele persistente în `/etc/replog/env` (`STORAGE_DRIVER=local`, `PHOTO_ENCRYPTION_KEY`, `JWT_ACCESS_SECRET`).
+   - Generează secretele persistente în `/etc/replog/env` (`STORAGE_DRIVER=local`, `PHOTO_ENCRYPTION_KEY`, `JWT_ACCESS_SECRET`, `THROTTLE_LIMIT=600`).
    - Extrage bundle-ul pre-compilat în `/opt/replog/src` (**fără `npm ci`, fără `npm run build`**).
-   - Configurează și pornește `replog-api.service` (aplică automat migrațiile TypeORM), `replog-web.service` și `caddy` (HTTPS Let's Encrypt automat).
+   - Configurează și pornește `replog-api.service` (aplică automat migrațiile TypeORM), `replog-web.service`, adaugă blocul `# BEGIN replog ... # END replog` în `/etc/caddy/Caddyfile` (fără să atingă alte site-uri existente) și activează backup-ul automat săptămânal (`replog-backup.timer`, păstrează ultimele 4 arhive).
 
 ---
 
