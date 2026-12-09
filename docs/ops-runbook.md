@@ -31,7 +31,7 @@ Este scris astfel încât orice administrator să poată face **deploy, rollback
 | `/etc/postgresql/*/main/conf.d/99-replog-lowmem.conf` | Tuning memorie PostgreSQL (`shared_buffers=32MB`, `max_connections=25`) | `root:root` |
 | `/etc/caddy/Caddyfile` | Configurația Caddy (bloc delimitat `# BEGIN replog` … `# END replog`) | `root:root` (`644`) |
 | `/etc/caddy/Caddyfile.pre-replog.bak` | Copia Caddyfile-ului original dinaintea instalării RepLog | `root:root` |
-| `/usr/local/bin/replog` | CLI de administrare (`status`, `health`, `logs`, `restart`, `backup`, `restore`) | `root:root` (`755`) |
+| `/usr/local/bin/replog` | CLI de administrare (`status`, `health`, `logs`, `restart`, `backup`, `restore`, `user`, `admin`, `env`) | `root:root` (`755`) |
 
 ---
 
@@ -174,12 +174,48 @@ Ce face `replog restore`:
 
 ---
 
-## 5. Administrare utilizatori și autentificare
+## 5. Administrare utilizatori, Super Admin și autentificare
 
-### 5.1. Creare utilizator nou
+> **CLI rapid (`/usr/local/bin/replog`)**: toate operațiunile de mai jos pot fi rulate direct din terminal fără să scrii SQL manual (funcționează atât pe VPS nativ, cât și pe `docker-aio`). Există și shortcut-uri în `/opt/replog/src/scripts/` (`add-user.sh`, `add-admin.sh`, `reset-password.sh`).
+
+### 5.1. Comenzi rapide `replog user` / `replog admin` / `replog env`
+
+```bash
+# Listare utilizatori (email, rol, nume, activ/blocat, data creării)
+ssh oracle "sudo replog user list"
+
+# Creare utilizator nou (interactiv — cere email & parolă ascunsă)
+ssh oracle -t "sudo replog user add"
+# sau direct într-o singură comandă (merge chiar și cu DISABLE_SIGNUP=true):
+ssh oracle "sudo replog user add user@exemplu.ro 'ParolaSigura123!' client 'Nume Utilizator'"
+# (sau: sudo bash /opt/replog/src/scripts/add-user.sh)
+
+# Resetare parolă + revocare imediată a tuturor sesiunilor active
+ssh oracle -t "sudo replog user passwd user@exemplu.ro"
+# (sau: sudo bash /opt/replog/src/scripts/reset-password.sh user@exemplu.ro)
+
+# Schimbare rol (client <-> coach), blocare/deblocare, delogare forțată
+ssh oracle "sudo replog user role user@exemplu.ro coach"
+ssh oracle "sudo replog user disable user@exemplu.ro"
+ssh oracle "sudo replog user enable user@exemplu.ro"
+ssh oracle "sudo replog user logout user@exemplu.ro"
+
+# Administrare Super Admin (/admin și /admin/gyms)
+ssh oracle "sudo replog admin list"
+ssh oracle "sudo replog admin add admin@exemplu.ro"      # adaugă în SUPER_ADMIN_EMAILS + restart API
+ssh oracle "sudo replog admin remove admin@exemplu.ro"   # elimină din SUPER_ADMIN_EMAILS + restart API
+# (sau: sudo bash /opt/replog/src/scripts/add-admin.sh admin@exemplu.ro)
+
+# Verificare configurare runtime (fără secrete) + număr poze criptate pe disc
+ssh oracle "sudo replog env"
+```
+
+> **Cum funcționează Super Admin**: RepLog **nu** creează automat un user de admin la pornire. Variabila `SUPER_ADMIN_EMAILS` din `/etc/replog/env` este o listă de email-uri (separate prin virgulă) care primesc automat drepturi de Super Admin (`/admin`, `/admin/gyms`). Contul efectiv se creează normal din `/register` sau cu `sudo replog user add <email>`.
+
+### 5.2. Alternative manuale (Web / API / PostgreSQL)
 
 1. **Self-service (Web sau Mobil)**: `/register` pe web sau în aplicația mobilă (*Settings → Cloud Sync → Create account*).
-2. **Din API (CLI / script)**:
+2. **Din API (`curl`)**:
    ```bash
    curl -X POST https://sgym.duckdns.org/api/v1/auth/register \
      -H "Content-Type: application/json" \
@@ -187,24 +223,18 @@ Ce face `replog restore`:
    ```
    *(Pentru antrenor, setează `"role":"coach"`.)*
 3. **Din panoul Super Admin (`/admin`)**: logat cu un email din `SUPER_ADMIN_EMAILS`, apasă **Create user** (`POST /api/v1/admin/users`).
+4. **Activare manuală Super Admin (fără `replog admin add`)**:
+   ```bash
+   ssh oracle "sudo sed -i 's|^SUPER_ADMIN_EMAILS=.*|SUPER_ADMIN_EMAILS=admin@exemplu.ro|' /etc/replog/env && sudo systemctl restart replog-api"
+   ```
 
-### 5.2. Activare Super Admin (`/admin`)
-
-Adaugă email-ul (sau mai multe separate prin virgulă) în `/etc/replog/env` și repornește API-ul:
-
-```bash
-ssh oracle "sudo sed -i 's/^SUPER_ADMIN_EMAILS=.*/SUPER_ADMIN_EMAILS=admin@exemplu.ro/' /etc/replog/env && sudo systemctl restart replog-api"
-```
-
-După restart, utilizatorul respectiv are acces la `/admin` și `/admin/gyms` (creare/editare/blocare/ștergere useri, resetare parole, management săli).
-
-### 5.3. Listare utilizatori din PostgreSQL
+### 5.3. Listare utilizatori din PostgreSQL (referință SQL)
 
 ```bash
 ssh oracle "sudo -u postgres psql -d replog -c \"SELECT u.id, u.email, p.role, p.display_name, u.disabled_at, u.created_at FROM public.users u LEFT JOIN public.profiles p ON p.id = u.id ORDER BY u.created_at DESC;\""
 ```
 
-### 5.4. Resetare parolă din CLI (dacă nu poți folosi `/admin`)
+### 5.4. Resetare parolă direct în SQL (dacă nu poți folosi `replog user passwd`)
 
 Generează un hash `$scrypt$` compatibil cu `PasswordService` și actualizează în PostgreSQL (revocând și sesiunile vechi):
 
@@ -338,3 +368,44 @@ ssh oracle "sudo -u postgres psql -d replog -c \"SELECT state, count(*) FROM pg_
 | Pozele nu se încarcă după restore/migrare | Permisiuni sau `PHOTO_ENCRYPTION_KEY` nepotrivit | `sudo chown -R replog:replog /var/lib/replog/storage` și verifică cheia din `/etc/replog/env` |
 | Eroare `pgcrypto` / `gen_random_uuid()` la migrare pe PG 12 | Extensia `pgcrypto` nu a fost creată de superuser | `sudo -u postgres psql -d replog -c "CREATE EXTENSION IF NOT EXISTS pgcrypto;"` |
 | Swap/RAM plin | Alt proces de pe VPS consumă excesiv | `ps -o pid,user,rss,cmd --sort=-rss \| head -n 15`; verifică swap `swapon --show` |
+
+---
+
+## 9. Rulare locală FĂRĂ VPS (pe PC-ul tău acasă / laptop / Raspberry Pi)
+
+Dacă nu mai ai sau nu mai vrei un VPS plătit, poți rula întregul server RepLog direct pe PC-ul tău acasă (Windows / macOS / Linux) sau pe un mini-PC / Raspberry Pi:
+
+### Varianta A — Cu Docker (1 singură comandă pe Windows/Linux/macOS)
+```bash
+npm run docker:aio:up      # pornește 1 container (PostgreSQL + API + Web + Caddy) pe http://localhost
+npm run docker:aio:logs    # loguri live
+npm run docker:aio:down    # oprește (păstrează volumul replog_data)
+```
+
+### Varianta B — Nativ pe Linux/Raspberry Pi fără Docker și fără VPS
+```bash
+sudo bash scripts/install.sh --mode native --domain localhost --yes
+```
+
+### Varianta C — Nativ pe Windows/macOS (fără Docker, doar PostgreSQL local + Node.js 24)
+1. Instalează **PostgreSQL 17** local și creează baza `replog` (cu `CREATE EXTENSION IF NOT EXISTS pgcrypto;`).
+2. Copiază `apps/api/.env.example` → `apps/api/.env`, setează `DATABASE_URL`, `STORAGE_DRIVER=local`, `LOCAL_STORAGE_DIR=./data/storage`, și generează secretele (`JWT_ACCESS_SECRET`, `PHOTO_ENCRYPTION_KEY`) cu:
+   ```bash
+   node scripts/gen-secrets.mjs
+   ```
+3. Compilează și pornește în modul producție:
+   ```bash
+   npm install
+   npm run build
+   npm run start:api   # terminal 1 -> http://localhost:4000
+   npm run start:web   # terminal 2 -> http://localhost:3000
+   ```
+
+### Acces de pe telefon (fără VPS și fără domeniu)
+- **Doar pe Wi-Fi-ul de acasă**: folosește IP-ul local al PC-ului (ex. `http://192.168.1.50`) în aplicația Android (`nova3` → *Settings → Cloud Sync*).
+- **De oriunde (gratuit, privat, HTTPS automat)**: instalează [Tailscale](https://tailscale.com) pe PC și pe telefon, apoi rulează pe PC:
+  ```bash
+  tailscale serve --bg http://127.0.0.1:3000
+  ```
+  și folosește URL-ul `https://<nume-pc>.<tailnet>.ts.net` pe telefon.
+

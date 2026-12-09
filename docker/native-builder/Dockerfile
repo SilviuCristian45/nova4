@@ -61,10 +61,13 @@ COPY --from=build /app/apps/web/public /bundle/apps/web/.next/standalone/apps/we
 
 COPY scripts/install.sh /bundle/scripts/install.sh
 COPY scripts/replog-ctl.sh /bundle/scripts/replog-ctl.sh
+COPY scripts/add-user.sh /bundle/scripts/add-user.sh
+COPY scripts/add-admin.sh /bundle/scripts/add-admin.sh
+COPY scripts/reset-password.sh /bundle/scripts/reset-password.sh
 
 RUN printf '{"platform":"%s","gitCommit":"%s","builtAt":"%s"}\n' \
       "$TARGETPLATFORM" "$GIT_COMMIT" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
       > /bundle/bundle-meta.json \
-    && sed -i 's/\r$//' /bundle/scripts/install.sh /bundle/scripts/replog-ctl.sh \
-    && chmod +x /bundle/scripts/install.sh /bundle/scripts/replog-ctl.sh \
+    && sed -i 's/\r$//' /bundle/scripts/*.sh \
+    && chmod +x /bundle/scripts/*.sh \
     && tar -czf /out/replog-native-bundle.tar.gz -C /bundle .

@@ -115,6 +115,18 @@ npm run vps:migrate:docker -- --source-ssh root@vechiul-server --target-host ora
 | Comandă (pe VPS) | Efect |
 | --- | --- |
 | `sudo replog status` | Status servicii + resurse |
-| `sudo replog health` | Verificare API + Web |
-| `sudo replog logs` | Loguri live `journalctl` |
-| `sudo replog backup` | Backup complet PostgreSQL + poze criptate |
+| `sudo replog health` | Verificare PostgreSQL + API + Web + Caddy |
+| `sudo replog logs [api\|web\|caddy]` | Loguri live `journalctl` |
+| `sudo replog env` | Afișează configurarea non-secretă + nr. poze criptate |
+| `sudo replog user list` | Listează toți utilizatorii (rol, status, dată) |
+| `sudo replog user add [email] [parola] [client\|coach] [nume]` | Creează un cont nou (merge și cu `DISABLE_SIGNUP=true`) |
+| `sudo replog user passwd [email]` | Resetează parola și revocă sesiunile active |
+| `sudo replog user disable <email>` / `enable <email>` | Blochează / deblochează contul |
+| `sudo replog admin list` / `add <email>` / `remove <email>` | Gestionează `SUPER_ADMIN_EMAILS` și repornește API-ul |
+| `sudo replog backup` | Backup complet PostgreSQL + poze criptate (`/var/lib/replog/storage`) + `/etc/replog/env` |
+| `sudo replog restore <arhiva.tar.gz>` | Restore complet (DB + poze criptate + secrete) |
+
+### Unde stau pozele criptate pe VPS
+- **Folder**: `/var/lib/replog/storage` (`progress-photos/` și `checkin-photos/`, permisiuni `750`, owner `replog:replog`).
+- **Criptare**: AES-256-GCM per fișier (format `RPLGENC1`), cheia `PHOTO_ENCRYPTION_KEY` se află în `/etc/replog/env`.
+- **Important**: backup-ul (`sudo replog backup`) arhivează împreună PostgreSQL, `/var/lib/replog/storage` și `/etc/replog/env` — nu șterge `/etc/replog/env` fără backup, altfel pozele nu mai pot fi decriptate.

@@ -43,11 +43,16 @@ After installation, manage your instance from anywhere with `replog`:
 sudo replog status                   # container / systemd service status
 sudo replog health                   # PostgreSQL + API + Web + Caddy healthchecks
 sudo replog logs                     # live logs (or: sudo replog logs api|web|caddy)
+sudo replog env                      # non-secret runtime config & encrypted photo count
+sudo replog user list|add|passwd     # create/list users, reset passwords, disable/enable
+sudo replog admin list|add|remove    # manage SUPER_ADMIN_EMAILS (/admin) + restart API
 sudo replog backup                   # full backup archive (pg_dump + encrypted photos + env)
 sudo replog restore <archive.tar.gz> # restore from backup
 sudo replog update                   # pull updates, rebuild/recreate, apply DB migrations
 sudo replog uninstall                # remove services (keeps data unless --purge is passed)
 ```
+
+> Pentru ghidul complet de deploy nativ fără Docker pe VPS 1 GB RAM și manualul de operare (rollback, backup/restore, useri/admini, rulare acasă fără VPS), vezi **[docs/vps-native-deploy.md](./docs/vps-native-deploy.md)** și **[docs/ops-runbook.md](./docs/ops-runbook.md)**.
 
 ### Option 2 — Single-Container Docker (All-in-One)
 
