@@ -2,6 +2,7 @@ import { Text } from "@/app/components/language-provider";
 import { getLanguage } from "@/app/language";
 import { ExerciseName } from "@/app/components/exercise-name";
 import { ExerciseGifButton } from "@/app/components/exercise-gif";
+import { RecordShareButton } from "./record-share-button";
 import { getWeightUnit } from "@/app/units";
 import { kgToUnit } from "@/lib/units";
 import type { recordsByExercise } from "@/lib/personal-record";
@@ -66,6 +67,16 @@ export default async function RecordsPage() {
                   <ExerciseName id={record.exercise} />
                 </h2>
                 <div className="flex shrink-0 items-center gap-1">
+                  <RecordShareButton
+                    record={{
+                      exercise: record.exercise,
+                      weightKg: Number(record.weight),
+                      reps: record.reps,
+                      oneRmKg: record.oneRM,
+                      rir: record.rir,
+                      performedOn: record.performedOn,
+                    }}
+                  />
                   <ExerciseGifButton exercise={record.exercise} compact />
                   {index < 3 && (
                     <span

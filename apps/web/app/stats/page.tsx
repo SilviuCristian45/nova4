@@ -2,7 +2,10 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Download } from "lucide-react";
+import { Download, Sparkles } from "lucide-react";
+import { buildWrappedSummary, type HeatmapSetInput } from "@replog/shared";
+import { BodyHeatmapCard } from "@/app/components/body-heatmap";
+import { ShareCardDialog } from "@/app/components/share-card-dialog";
 import {
   ComposedChart, Area, Scatter, Line, XAxis, YAxis,
   Tooltip, ResponsiveContainer, CartesianGrid, Legend,
@@ -94,6 +97,7 @@ function StatsContent() {
   const [selectedExercise, setSelectedExercise] = useState<string>(EXERCISES[0]);
   const [selectedCardio, setSelectedCardio] = useState<string>(CARDIO_ACTIVITIES[0]);
   const [timeRange, setTimeRange] = useState(30);
+  const [wrappedOpen, setWrappedOpen] = useState(false);
   const requestKey = `${mode}:${timeRange}:${retry}`;
   const isLoading = loading || loadedKey !== requestKey;
 
@@ -374,14 +378,72 @@ function StatsContent() {
           ? t("Pași zilnici", "Daily steps")
           : t(`Greutate corporală (${unit})`, `Body weight (${unit})`);
 
+  const heatmapSets: HeatmapSetInput[] = useMemo(() => {
+    if (mode !== "strength") return [];
+    const list: HeatmapSetInput[] = [];
+    for (const w of workoutData) {
+      for (const s of w.workout_sets ?? []) {
+        list.push({
+          performedOn: w.performed_on,
+          exercise: s.exercise,
+          setType: s.set_type,
+          reps: Number(s.reps) || 0,
+          weight: Number(s.weight) || 0,
+        });
+      }
+    }
+    return list;
+  }, [mode, workoutData]);
+
+  const wrappedSummary = useMemo(() => {
+    if (mode !== "strength" || workoutData.length === 0) return null;
+    const periodMap: Record<number, { ro: string; en: string }> = {
+      7: { ro: "Ultimele 7 zile", en: "Last 7 days" },
+      30: { ro: "Ultimele 30 de zile", en: "Last 30 days" },
+      90: { ro: "Ultimele 3 luni", en: "Last 3 months" },
+      365: { ro: "Ultimul an", en: "Last 12 months" },
+      7300: { ro: "Tot istoricul", en: "All-time" },
+    };
+    const period = periodMap[timeRange] ?? { ro: `Ultimele ${timeRange} zile`, en: `Last ${timeRange} days` };
+    return buildWrappedSummary(
+      workoutData.map((w) => ({
+        performedOn: w.performed_on,
+        sets: (w.workout_sets ?? []).map((s) => ({
+          exercise: s.exercise,
+          weight: Number(s.weight) || 0,
+          reps: Number(s.reps) || 0,
+          setType: s.set_type,
+        })),
+        cardio: (w.cardio_sessions ?? []).map((c) => ({ durationMin: Number(c.duration_min) || 0 })),
+      })),
+      {
+        today: localDate(),
+        windowDays: timeRange,
+        periodLabelRo: period.ro,
+        periodLabelEn: period.en,
+      },
+    );
+  }, [mode, workoutData, timeRange]);
+
   return (
     <Screen
       title={t("Progres & analiză", "Progress & Analytics")}
       right={
         mode === "strength" ? (
-          <Button variant="secondary" small icon={Download} onClick={exportCsv} disabled={isLoading || !strengthData.length}>
-            {t("Export CSV", "Export CSV")}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              small
+              icon={Sparkles}
+              onClick={() => setWrappedOpen(true)}
+              disabled={isLoading || !wrappedSummary}
+            >
+              Wrapped
+            </Button>
+            <Button variant="secondary" small icon={Download} onClick={exportCsv} disabled={isLoading || !strengthData.length}>
+              {t("Export CSV", "Export CSV")}
+            </Button>
+          </div>
         ) : undefined
       }
     >
@@ -724,6 +786,17 @@ function StatsContent() {
           )}
         </Card>
       </div>
+
+      {mode === "strength" && !isLoading && (
+        <BodyHeatmapCard sets={heatmapSets} today={localDate()} maxWindowDays={timeRange} />
+      )}
+
+      {wrappedOpen && wrappedSummary && (
+        <ShareCardDialog
+          payload={{ kind: "wrapped", data: wrappedSummary }}
+          onClose={() => setWrappedOpen(false)}
+        />
+      )}
     </Screen>
   );
 }

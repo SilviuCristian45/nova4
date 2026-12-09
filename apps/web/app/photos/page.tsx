@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { closestBodyWeight } from "@replog/shared";
 import { Text } from "@/app/components/language-provider";
 import { Message, Screen } from "@/app/components/ui";
 import type { PhotoPose } from "@/lib/photos";
@@ -18,6 +19,11 @@ interface ApiPhoto {
   url: string | null;
 }
 
+interface ApiWeight {
+  date: string;
+  weightKg: number;
+}
+
 export default async function PhotosPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login");
@@ -25,8 +31,14 @@ export default async function PhotosPage() {
   const title = <Text ro="Poze de progres" en="Progress photos" />;
 
   let rows: ApiPhoto[];
+  let weights: { date: string; weight_kg: number }[] = [];
   try {
-    rows = await serverApi<ApiPhoto[]>("/photos");
+    const [photoRows, weightRows] = await Promise.all([
+      serverApi<ApiPhoto[]>("/photos"),
+      serverApi<ApiWeight[]>("/metrics/weight").catch(() => [] as ApiWeight[]),
+    ]);
+    rows = photoRows;
+    weights = weightRows.map((w) => ({ date: w.date, weight_kg: w.weightKg }));
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     return (
@@ -48,6 +60,7 @@ export default async function PhotosPage() {
       path: row.path,
       size_bytes: row.sizeBytes,
       url: row.url,
+      weight_kg: closestBodyWeight(row.takenOn, weights, 7),
     }));
 
   return (

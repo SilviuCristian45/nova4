@@ -35,8 +35,8 @@ export function renderWorkoutSummary(summary: WorkoutSummary, labels: SummaryLab
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
   const glow = ctx.createRadialGradient(CARD_WIDTH - 120, 160, 0, CARD_WIDTH - 120, 160, 520);
-  glow.addColorStop(0, "rgba(16,185,129,0.35)");
-  glow.addColorStop(1, "rgba(16,185,129,0)");
+  glow.addColorStop(0, "rgba(200,240,49,0.28)");
+  glow.addColorStop(1, "rgba(200,240,49,0)");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, CARD_WIDTH, CARD_HEIGHT);
 
