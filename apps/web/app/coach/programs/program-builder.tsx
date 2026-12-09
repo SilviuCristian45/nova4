@@ -385,7 +385,7 @@ export function ProgramBuilder({ initial }: { initial: InitialProgramData | null
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <span className="pl-0.5 text-[13px] font-medium text-muted">
+              <span className="pl-0.5 text-[13px] font-medium text-text-3">
                 <Text ro="Status" en="Status" />
               </span>
               <Segmented
@@ -398,7 +398,7 @@ export function ProgramBuilder({ initial }: { initial: InitialProgramData | null
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="pl-0.5 text-[13px] font-medium text-muted">
+              <span className="pl-0.5 text-[13px] font-medium text-text-3">
                 <Text ro="Acces" en="Access" />
               </span>
               <Segmented
@@ -416,12 +416,12 @@ export function ProgramBuilder({ initial }: { initial: InitialProgramData | null
             </div>
           </div>
 
-          <label className="flex items-center gap-2.5 rounded-md bg-inner px-3.5 py-3 text-sm font-medium">
+          <label className="flex items-center gap-2.5 rounded-md bg-well px-3.5 py-3 text-sm font-medium">
             <input
               type="checkbox"
               checked={requiresApproval}
               onChange={(e) => setRequiresApproval(e.target.checked)}
-              className="size-4 accent-[var(--lime)]"
+              className="size-4 accent-[var(--accent)]"
             />
             <Text
               ro="Necesită aprobarea mea înainte ca clientul să devină activ"
@@ -429,9 +429,9 @@ export function ProgramBuilder({ initial }: { initial: InitialProgramData | null
             />
           </label>
 
-          <div className="flex flex-col gap-2.5 rounded-md bg-inner p-3.5">
+          <div className="flex flex-col gap-2.5 rounded-md bg-well p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[13px] font-semibold text-soft">
+              <span className="text-[13px] font-semibold text-text-2">
                 <Text ro="Cod & link de invitație" en="Invite code & link" />
               </span>
               <div className="flex flex-wrap gap-2">
@@ -452,7 +452,7 @@ export function ProgramBuilder({ initial }: { initial: InitialProgramData | null
               maxLength={16}
               placeholder={t("Opțional pentru programe publice (6–16 caractere)", "Optional for public programs (6–16 chars)")}
             />
-            <p className="text-xs text-muted">
+            <p className="text-xs text-text-3">
               <Text
                 ro="Link direct: /explore?code=COD — deschide automat previzualizarea programului pentru client."
                 en="Direct link: /explore?code=CODE — opens the program preview directly for the client."
@@ -464,35 +464,26 @@ export function ProgramBuilder({ initial }: { initial: InitialProgramData | null
 
       {tab === "workouts" && (
         <div className="flex flex-col gap-4">
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setWeekFilter("all")}
-                  className={`min-h-9 rounded-full px-3 text-xs font-semibold transition-colors ${
-                    weekFilter === "all" ? "bg-lime text-on-solid" : "bg-inner text-soft"
-                  }`}
-                >
-                  <Text ro="Toate" en="All" /> ({workouts.length})
-                </button>
-                {weeks.map((week) => {
-                  const count = workouts.filter((w) => w.weekNumber === week).length;
-                  return (
-                    <button
-                      key={week}
-                      type="button"
-                      onClick={() => setWeekFilter(week)}
-                      className={`min-h-9 rounded-full px-3 text-xs font-semibold transition-colors ${
-                        weekFilter === week ? "bg-lime text-on-solid" : "bg-inner text-soft"
-                      }`}
-                    >
-                      {t("S", "W")}{week}{count > 0 ? ` · ${count}` : ""}
-                    </button>
-                  );
-                })}
-              </div>
-              <Button variant="secondary" small icon={Plus} onClick={addDay}>
+          <Card variant="plate" pad="sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Segmented
+                label={t("Filtrează săptămână", "Filter week")}
+                size="sm"
+                scroll
+                value={String(weekFilter)}
+                onChange={(val) => setWeekFilter(val === "all" ? "all" : Number(val))}
+                options={[
+                  { value: "all", label: `${t("Toate", "All")} (${workouts.length})` },
+                  ...weeks.map((week) => {
+                    const count = workouts.filter((w) => w.weekNumber === week).length;
+                    return {
+                      value: String(week),
+                      label: `${t("S", "W")}${week}${count > 0 ? ` · ${count}` : ""}`,
+                    };
+                  }),
+                ]}
+              />
+              <Button variant="secondary" size="sm" icon={Plus} onClick={addDay}>
                 <Text ro="Adaugă zi" en="Add day" />
               </Button>
             </div>
@@ -500,7 +491,7 @@ export function ProgramBuilder({ initial }: { initial: InitialProgramData | null
 
           {visibleWorkouts.length === 0 ? (
             <Card>
-              <p className="py-4 text-center text-sm text-muted">
+              <p className="py-4 text-center text-sm text-text-3">
                 <Text ro="Nicio zi în această săptămână." en="No workout days in this week yet." />
               </p>
               <Button variant="secondary" icon={Plus} onClick={addDay}>
@@ -528,13 +519,13 @@ export function ProgramBuilder({ initial }: { initial: InitialProgramData | null
                       </Badge>
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate font-semibold">{day.title || t("Zi fără titlu", "Untitled day")}</span>
-                        <span className="text-xs text-muted">
+                        <span className="text-xs text-text-3">
                           {day.workoutMode === "cardio"
                             ? `Cardio · ${day.cardio.length} ${t("activități", "activities")}`
                             : `${workoutLabelText(day.split, t)} · ${day.exercises.length} ${t("exerciții", "exercises")}`}
                         </span>
                       </span>
-                      {day.expanded ? <ChevronUp className="size-4 text-muted" /> : <ChevronDown className="size-4 text-muted" />}
+                      {day.expanded ? <ChevronUp className="size-4 text-text-3" /> : <ChevronDown className="size-4 text-text-3" />}
                     </button>
 
                     <div className="flex items-center gap-0.5">
@@ -615,7 +606,7 @@ export function ProgramBuilder({ initial }: { initial: InitialProgramData | null
 
                       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         <div className="flex flex-col gap-1.5">
-                          <span className="pl-0.5 text-[13px] font-medium text-muted">
+                          <span className="pl-0.5 text-[13px] font-medium text-text-3">
                             <Text ro="Tip" en="Mode" />
                           </span>
                           <Segmented
@@ -661,11 +652,11 @@ export function ProgramBuilder({ initial }: { initial: InitialProgramData | null
 
                       {day.workoutMode === "strength" ? (
                         <div className="flex flex-col gap-2.5">
-                          <span className="pl-0.5 text-[13px] font-semibold text-soft">
+                          <span className="pl-0.5 text-[13px] font-semibold text-text-2">
                             <Text ro="Exerciții & Ținte" en="Exercises & Targets" />
                           </span>
                           {day.exercises.map((ex, exIndex) => (
-                            <div key={ex.key} className="flex flex-col gap-2.5 rounded-md bg-inner p-3">
+                            <div key={ex.key} className="flex flex-col gap-2.5 rounded-md bg-well p-3">
                               <div className="flex items-center justify-between gap-2">
                                 <Badge>#{exIndex + 1}</Badge>
                                 <div className="flex items-center gap-0.5">
@@ -820,7 +811,7 @@ export function ProgramBuilder({ initial }: { initial: InitialProgramData | null
                                     ),
                                   }))
                                 }
-                                className="w-fit text-xs font-semibold text-soft"
+                                className="w-fit text-xs font-semibold text-text-2"
                               >
                                 {ex.showAdvanced
                                   ? t("Ascunde detalii opționale", "Hide optional details")
@@ -910,11 +901,11 @@ export function ProgramBuilder({ initial }: { initial: InitialProgramData | null
                         </div>
                       ) : (
                         <div className="flex flex-col gap-2.5">
-                          <span className="pl-0.5 text-[13px] font-semibold text-soft">
+                          <span className="pl-0.5 text-[13px] font-semibold text-text-2">
                             <Text ro="Activități cardio" en="Cardio activities" />
                           </span>
                           {day.cardio.map((c, cIndex) => (
-                            <div key={c.key} className="flex flex-col gap-2.5 rounded-md bg-inner p-3">
+                            <div key={c.key} className="flex flex-col gap-2.5 rounded-md bg-well p-3">
                               <div className="flex items-center justify-between gap-2">
                                 <Badge tone="coral">#{cIndex + 1}</Badge>
                                 <div className="flex items-center gap-0.5">

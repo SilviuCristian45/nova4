@@ -75,7 +75,7 @@ function ScorePicker({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="pl-0.5 text-[13px] font-medium text-muted">{label}</span>
+      <span className="pl-0.5 text-[13px] font-medium text-text-3">{label}</span>
       <div className="grid grid-cols-5 gap-2">
         {[1, 2, 3, 4, 5].map((score) => {
           const active = value === score;
@@ -86,7 +86,7 @@ function ScorePicker({
               disabled={disabled}
               onClick={() => onChange(score)}
               className={`min-h-12 rounded-md text-base font-bold tabular-nums transition-colors disabled:opacity-50 ${
-                active ? "bg-lime text-on-solid" : "bg-inner text-soft active:bg-control"
+                active ? "bg-accent text-accent-ink" : "bg-well text-text-2 active:bg-control"
               }`}
             >
               {score}
@@ -357,11 +357,11 @@ export function WeeklyCheckinClient({
         )}
 
         {isReviewed && currentWeekEntry?.coach_reply && (
-          <div className="flex flex-col gap-1.5 rounded-md border border-lime-border bg-lime-soft p-3.5">
-            <span className="text-xs font-bold uppercase tracking-wide text-lime-text">
+          <div className="flex flex-col gap-1.5 rounded-md border border-line-strong bg-accent-dim p-3.5">
+            <span className="text-xs font-bold uppercase tracking-wide text-accent-text">
               {t("Răspunsul antrenorului", "Coach's reply")} ({activeCoach?.coachName})
             </span>
-            <p className="whitespace-pre-wrap text-sm font-medium text-foreground">
+            <p className="whitespace-pre-wrap text-sm font-medium text-text">
               {currentWeekEntry.coach_reply}
             </p>
           </div>
@@ -420,7 +420,7 @@ export function WeeklyCheckinClient({
           {isReviewed ? (
             hasAnyCheckinPhoto(currentWeekEntry?.photoUrls) && (
               <div className="flex flex-col gap-1.5">
-                <span className="pl-0.5 text-[13px] font-medium text-muted">
+                <span className="pl-0.5 text-[13px] font-medium text-text-3">
                   <Text ro="Poze atașate" en="Attached photos" />
                 </span>
                 <CheckinPhotoStrip photoUrls={currentWeekEntry?.photoUrls} />
@@ -429,10 +429,10 @@ export function WeeklyCheckinClient({
           ) : (
             <div className="flex flex-col gap-2">
               <div className="flex flex-col gap-0.5 pl-0.5">
-                <span className="text-[13px] font-medium text-muted">
+                <span className="text-[13px] font-medium text-text-3">
                   <Text ro="Poze de progres (opțional)" en="Progress photos (optional)" />
                 </span>
-                <span className="text-xs text-muted">
+                <span className="text-xs text-text-3">
                   <Text
                     ro="Poți încărca până la 3 poze (față, spate, profil). Sunt vizibile doar pentru acest antrenor."
                     en="Upload up to 3 photos (front, back, side). Visible only to this coach."
@@ -464,7 +464,7 @@ export function WeeklyCheckinClient({
                           <button
                             type="button"
                             onClick={() => setPreviewSlot(slot)}
-                            className="relative size-full overflow-hidden rounded-md bg-inner transition-opacity active:opacity-80"
+                            className="relative size-full overflow-hidden rounded-md bg-well transition-opacity active:opacity-80"
                           >
                             {/* eslint-disable-next-line @next/next/no-img-element -- local preview or signed Storage URL */}
                             <img src={url} alt={label} className="size-full object-cover" />
@@ -487,13 +487,13 @@ export function WeeklyCheckinClient({
                           type="button"
                           disabled={submitting}
                           onClick={() => fileInputs.current[slot]?.click()}
-                          className="flex size-full flex-col items-center justify-center gap-1.5 rounded-md bg-inner px-2 text-center text-soft transition-colors active:bg-control disabled:opacity-50"
+                          className="flex size-full flex-col items-center justify-center gap-1.5 rounded-md bg-well px-2 text-center text-text-2 transition-colors active:bg-control disabled:opacity-50"
                         >
-                          <span className="flex size-9 items-center justify-center rounded-full bg-control text-muted">
+                          <span className="flex size-9 items-center justify-center rounded-full bg-control text-text-3">
                             <Camera className="size-4" />
                           </span>
-                          <span className="text-xs font-semibold text-foreground">{label}</span>
-                          <span className="text-[11px] text-muted">
+                          <span className="text-xs font-semibold text-text">{label}</span>
+                          <span className="text-[11px] text-text-3">
                             <Text ro="+ Adaugă" en="+ Add" />
                           </span>
                         </button>
@@ -527,7 +527,7 @@ export function WeeklyCheckinClient({
           </CardTitle>
           <div className="flex flex-col gap-3">
             {coachHistory.map((item) => (
-              <div key={item.id} className="flex flex-col gap-2 rounded-md bg-inner p-3.5 text-sm">
+              <div key={item.id} className="flex flex-col gap-2 rounded-md bg-well p-3.5 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold">
                     {t("Săptămâna", "Week")}{" "}
@@ -544,15 +544,15 @@ export function WeeklyCheckinClient({
                     <Badge tone="coral">{t("Stres", "Stress")} {item.stress}/5</Badge>
                   </div>
                 </div>
-                {item.client_notes && <p className="text-xs text-soft">{item.client_notes}</p>}
+                {item.client_notes && <p className="text-xs text-text-2">{item.client_notes}</p>}
                 <CheckinPhotoStrip photoUrls={item.photoUrls} />
                 {item.coach_reply ? (
-                  <div className="rounded-sm border border-lime-border bg-lime-soft px-3 py-2 text-xs">
-                    <p className="font-bold text-lime-text"><Text ro="Răspuns antrenor:" en="Coach reply:" /></p>
-                    <p className="mt-0.5 whitespace-pre-wrap text-foreground">{item.coach_reply}</p>
+                  <div className="rounded-sm border border-line-strong bg-accent-dim px-3 py-2 text-xs">
+                    <p className="font-bold text-accent-text"><Text ro="Răspuns antrenor:" en="Coach reply:" /></p>
+                    <p className="mt-0.5 whitespace-pre-wrap text-text">{item.coach_reply}</p>
                   </div>
                 ) : (
-                  <p className="text-xs text-muted">
+                  <p className="text-xs text-text-3">
                     <Text ro="În așteptarea răspunsului antrenorului." en="Awaiting coach response." />
                   </p>
                 )}

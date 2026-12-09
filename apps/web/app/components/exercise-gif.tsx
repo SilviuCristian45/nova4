@@ -114,14 +114,14 @@ export function ExerciseGifProvider({ children }: { children: ReactNode }) {
       <dialog
         ref={dialogRef}
         aria-labelledby={titleId}
-        className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto hidden max-h-[90vh] w-full max-w-lg flex-col rounded-t-xl bg-background p-0 text-foreground backdrop:bg-[#000000a6] open:flex sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-xl"
+        className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto hidden max-h-[90vh] w-full max-w-lg flex-col rounded-t-xl bg-canvas p-0 text-text open:flex sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-xl"
       >
         <div className="flex items-start gap-2 p-4">
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-[17px] font-bold leading-snug">
               {pair?.primary}
             </h2>
-            {pair?.secondary && <p className="text-xs text-muted">{pair.secondary}</p>}
+            {pair?.secondary && <p className="text-xs text-text-3">{pair.secondary}</p>}
             {meta && (
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <Badge tone="lime">{muscleGroupLabel(meta.primary, t)}</Badge>
@@ -151,7 +151,7 @@ export function ExerciseGifProvider({ children }: { children: ReactNode }) {
               />
             </div>
           ) : (
-            <p className="py-8 text-center text-sm text-muted">
+            <p className="py-8 text-center text-sm text-text-3">
               {t("Nu avem încă o animație pentru acest exercițiu.", "No animation available for this exercise yet.")}
             </p>
           )}
@@ -188,7 +188,7 @@ export function ExerciseGifButton({
         e.stopPropagation();
         preview(exercise);
       }}
-      className={`inline-flex shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-control hover:text-lime-text active:scale-95 ${
+      className={`inline-flex shrink-0 items-center justify-center rounded-full text-text-3 transition-colors hover:bg-control hover:text-accent-text active:scale-95 ${
         compact ? "size-8" : "size-9"
       } ${className}`}
     >

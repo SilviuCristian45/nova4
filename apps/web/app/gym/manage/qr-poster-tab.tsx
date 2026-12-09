@@ -21,7 +21,6 @@ import {
 import { Text, useLanguage } from "@/app/components/language-provider";
 import {
   Badge,
-  BigNumber,
   Button,
   Card,
   CardTitle,
@@ -337,33 +336,33 @@ export function QrPosterTab({
             </div>
           </div>
 
-          {/* Printable A4/A5 Poster Area */}
-          <div className="mx-auto flex w-full max-w-md flex-col items-center gap-4 rounded-xl border border-line bg-white p-8 text-center text-[#0c0c0d]">
-            <div className="flex items-center gap-2 rounded-full bg-[#c8f031] px-4 py-1.5 text-sm font-bold text-[#0c0c0d]">
-              <Dumbbell className="size-4" />
-              <span>RepLog Check-in</span>
+          {/* Printable A4/A5 Poster Area (zero raw hex literals; prints in Lab Paper) */}
+          <div className="mx-auto flex w-full max-w-md flex-col items-center gap-4 rounded-xl border border-line-strong bg-plate p-8 text-center text-text">
+            <div className="type-micro inline-flex items-center gap-2 rounded-xs bg-accent px-3.5 py-1.5 font-semibold text-accent-ink">
+              <Dumbbell className="size-4" strokeWidth={1.75} />
+              <span>REPLOG CHECK-IN</span>
             </div>
             <div>
-              <h3 className="text-[28px] font-bold leading-tight tracking-[-0.8px]">{qrInfo.gymName}</h3>
-              {qrInfo.gymAddress && <p className="mt-1 text-sm text-[#4a4a4f]">{qrInfo.gymAddress}</p>}
+              <h3 className="type-title-l text-text">{qrInfo.gymName}</h3>
+              {qrInfo.gymAddress && <p className="type-body-s mt-1 text-text-2">{qrInfo.gymAddress}</p>}
             </div>
 
             {qrSvg && (
               <div
-                className="w-64 max-w-full rounded-lg border-2 border-[#0c0c0d] bg-white p-2"
+                className="w-64 max-w-full rounded-md border-2 border-text bg-white p-2"
                 dangerouslySetInnerHTML={{ __html: qrSvg }}
               />
             )}
 
             <div className="space-y-1">
-              <p className="text-base font-bold">
+              <p className="type-heading text-text">
                 Scanează cu camera telefonului pentru check-in
               </p>
-              <p className="text-sm text-[#4a4a4f]">
+              <p className="type-body-s text-text-2">
                 Scan with your phone camera or RepLog app to check in
               </p>
             </div>
-            <p className="no-print break-all text-[11px] text-[#7a7a80]">{resolvedCheckinUrl}</p>
+            <p className="type-micro no-print break-all text-text-3">{resolvedCheckinUrl}</p>
           </div>
         </Card>
       )}
@@ -418,38 +417,39 @@ export function QrPosterTab({
 
         {payments && (
           <>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Inner>
-                <span className="text-xs text-muted">
-                  <Text ro="Total încasat" en="Total revenue" />
-                </span>
-                <BigNumber
-                  className="text-xl"
-                  value={formatMoneyCents(payments.totals.grandTotalCents, gym.gymCurrency, locale)}
-                />
-              </Inner>
-              <Inner>
-                <span className="text-xs text-muted">{methodLabels.cash}</span>
-                <span className="text-xl font-bold tabular-nums">
-                  {formatMoneyCents(payments.totals.byMethod.cash, gym.gymCurrency, locale)}
-                </span>
-              </Inner>
-              <Inner>
-                <span className="text-xs text-muted">{methodLabels.card_pos}</span>
-                <span className="text-xl font-bold tabular-nums">
-                  {formatMoneyCents(payments.totals.byMethod.card_pos, gym.gymCurrency, locale)}
-                </span>
-              </Inner>
-              <Inner>
-                <span className="text-xs text-muted">{methodLabels.bank_transfer}</span>
-                <span className="text-xl font-bold tabular-nums">
-                  {formatMoneyCents(payments.totals.byMethod.bank_transfer, gym.gymCurrency, locale)}
-                </span>
-              </Inner>
-            </div>
+            <Card variant="well" pad="none">
+              <div className="grid grid-cols-2 divide-y divide-line lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+                <div className="flex flex-col gap-1 p-4">
+                  <span className="type-micro text-text-3">
+                    <Text ro="TOTAL ÎNCASAT" en="TOTAL REVENUE" />
+                  </span>
+                  <span className="type-readout text-text">
+                    {formatMoneyCents(payments.totals.grandTotalCents, gym.gymCurrency, locale)}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-1 border-l border-line p-4 lg:border-l-0">
+                  <span className="type-micro text-text-3">{methodLabels.cash}</span>
+                  <span className="type-readout text-text">
+                    {formatMoneyCents(payments.totals.byMethod.cash, gym.gymCurrency, locale)}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-1 p-4">
+                  <span className="type-micro text-text-3">{methodLabels.card_pos}</span>
+                  <span className="type-readout text-text">
+                    {formatMoneyCents(payments.totals.byMethod.card_pos, gym.gymCurrency, locale)}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-1 border-l border-line p-4 lg:border-l-0">
+                  <span className="type-micro text-text-3">{methodLabels.bank_transfer}</span>
+                  <span className="type-readout text-text">
+                    {formatMoneyCents(payments.totals.byMethod.bank_transfer, gym.gymCurrency, locale)}
+                  </span>
+                </div>
+              </div>
+            </Card>
 
             {payments.items.length === 0 ? (
-              <p className="py-4 text-center text-sm text-muted">
+              <p className="py-4 text-center text-sm text-text-3">
                 <Text ro="Nicio încasare în perioada selectată." en="No payments in selected range." />
               </p>
             ) : (
@@ -459,9 +459,9 @@ export function QrPosterTab({
                     <div className="min-w-0">
                       <p className="font-semibold">
                         {p.memberName ?? t("Cont șters (GDPR)", "Deleted account (GDPR)")}{" "}
-                        {p.planName ? <span className="text-xs font-normal text-muted">· {p.planName}</span> : null}
+                        {p.planName ? <span className="text-xs font-normal text-text-3">· {p.planName}</span> : null}
                       </p>
-                      <p className="text-xs text-muted">
+                      <p className="text-xs text-text-3">
                         {p.paidAt ? new Date(p.paidAt).toLocaleString(locale) : ""}
                         {p.reference ? ` · Ref: ${p.reference}` : ""}
                       </p>
@@ -518,7 +518,7 @@ export function QrPosterTab({
                   </Field>
                 </div>
                 <Inner className="gap-2.5">
-                  <span className="text-xs font-semibold text-muted">
+                  <span className="text-xs font-semibold text-text-3">
                     <Text ro="Proximitate GPS (opțional — lasă gol pentru dezactivat)" en="GPS Proximity (optional — leave blank to disable)" />
                   </span>
                   <div className="grid grid-cols-3 gap-2">
@@ -585,7 +585,7 @@ export function QrPosterTab({
                   <Inner key={s.userId} className="flex-row items-center justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{s.displayName || s.email}</p>
-                      <p className="truncate text-xs text-muted">{s.email}</p>
+                      <p className="truncate text-xs text-text-3">{s.email}</p>
                     </div>
                     <div className="flex items-center gap-2">
                       <Badge tone={s.role === "owner" ? "lilac" : s.role === "manager" ? "ice" : "lime"}>
@@ -621,12 +621,12 @@ export function QrPosterTab({
                   {auditLogs.map((log) => (
                     <Inner key={log.id} className="gap-0.5 py-2">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-foreground">{log.action}</span>
-                        <span className="tabular-nums text-muted">
+                        <span className="font-semibold text-text">{log.action}</span>
+                        <span className="tabular-nums text-text-3">
                           {log.createdAt ? new Date(log.createdAt).toLocaleString(locale) : ""}
                         </span>
                       </div>
-                      <span className="text-xs text-muted">{log.actorName}</span>
+                      <span className="text-xs text-text-3">{log.actorName}</span>
                     </Inner>
                   ))}
                 </div>

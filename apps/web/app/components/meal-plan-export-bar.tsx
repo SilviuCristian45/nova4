@@ -15,7 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Text, useLanguage } from "@/app/components/language-provider";
-import { Badge, Button, Card, CardTitle, Message } from "@/app/components/ui";
+import { Badge, Button, Card, Message, buttonClass } from "@/app/components/ui";
 import { formatMealPlanAsText, type MealPlanDocument } from "@/lib/coach/meal-plans";
 import { renderMealPlanPdf } from "@/lib/coach/meal-plan-pdf-renderer";
 import { shareImageFile } from "@/lib/share-image";
@@ -51,7 +51,7 @@ export function MealPlanExportBar({
   const [busy, setBusy] = useState<"download" | "share" | "link" | null>(null);
   const [copiedText, setCopiedText] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
-  const [feedback, setFeedback] = useState<{ tone: "lime" | "red" | "ice"; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: "accent" | "red" | "ice"; text: string } | null>(null);
   const [token, setToken] = useState<string | null>(shareLink?.token ?? plan.shareToken ?? null);
 
   async function handleDownloadPdf() {
@@ -61,7 +61,7 @@ export function MealPlanExportBar({
       const rendered = await renderMealPlanPdf(plan, { t, locale });
       triggerBlobDownload(rendered.blob, rendered.filename);
       setFeedback({
-        tone: "lime",
+        tone: "accent",
         text: t(
           `PDF descărcat (${rendered.pageCount} ${rendered.pageCount === 1 ? "pagină" : "pagini"}).`,
           `PDF downloaded (${rendered.pageCount} ${rendered.pageCount === 1 ? "page" : "pages"}).`,
@@ -85,11 +85,10 @@ export function MealPlanExportBar({
       const nav = typeof navigator !== "undefined" ? navigator : undefined;
       const result = await shareImageFile(nav, rendered.file, plan.title);
       if (result === "shared") {
-        setFeedback({ tone: "lime", text: t("Planul PDF a fost partajat.", "PDF plan shared.") });
+        setFeedback({ tone: "accent", text: t("Planul PDF a fost partajat.", "PDF plan shared.") });
       } else if (result === "cancelled") {
-        // User dismissed the share sheet; no message needed.
+        // User dismissed share sheet
       } else {
-        // Desktop browsers typically don't support sharing files via Web Share API -> fall back to direct PDF download.
         triggerBlobDownload(rendered.blob, rendered.filename);
         setFeedback({
           tone: "ice",
@@ -164,9 +163,12 @@ export function MealPlanExportBar({
       }
       setToken(res.shareToken ?? null);
       if (action === "enable") {
-        setFeedback({ tone: "lime", text: t("Linkul public de partajare a fost activat.", "Public share link enabled.") });
+        setFeedback({ tone: "accent", text: t("Linkul public de partajare a fost activat.", "Public share link enabled.") });
       } else if (action === "regenerate") {
-        setFeedback({ tone: "lime", text: t("Linkul a fost regenerat. Linkul vechi nu mai funcționează.", "Link regenerated. The previous link is now invalid.") });
+        setFeedback({
+          tone: "accent",
+          text: t("Linkul a fost regenerat. Linkul vechi nu mai funcționează.", "Link regenerated. The previous link is now invalid."),
+        });
       } else {
         setFeedback({ tone: "ice", text: t("Linkul public a fost dezactivat.", "Public share link revoked.") });
       }
@@ -178,9 +180,10 @@ export function MealPlanExportBar({
   const actionButtons = (
     <div className="flex flex-wrap gap-2 no-print">
       <Button
-        small
+        variant="secondary"
+        size="sm"
         icon={Download}
-        busy={busy === "download"}
+        loading={busy === "download"}
         disabled={busy !== null}
         onClick={() => void handleDownloadPdf()}
       >
@@ -188,25 +191,25 @@ export function MealPlanExportBar({
       </Button>
       <Button
         variant="secondary"
-        small
+        size="sm"
         icon={Share2}
-        busy={busy === "share"}
+        loading={busy === "share"}
         disabled={busy !== null}
         onClick={() => void handleSharePdf()}
       >
         <Text ro="Partajează PDF" en="Share PDF" />
       </Button>
       <Button
-        variant="secondary"
-        small
+        variant="ghost"
+        size="sm"
         icon={copiedText ? Check : Copy}
         onClick={() => void handleCopyText()}
       >
         {copiedText ? <Text ro="Text copiat" en="Text copied" /> : <Text ro="Copiază text" en="Copy text" />}
       </Button>
       <Button
-        variant="outline"
-        small
+        variant="ghost"
+        size="sm"
         icon={Printer}
         onClick={handlePrint}
       >
@@ -219,51 +222,54 @@ export function MealPlanExportBar({
     return (
       <div className="flex flex-col gap-2 no-print">
         {actionButtons}
-        {feedback && <Message tone={feedback.tone === "lime" ? "lime" : feedback.tone === "ice" ? "ice" : "red"}>{feedback.text}</Message>}
+        {feedback && <Message tone={feedback.tone}>{feedback.text}</Message>}
       </div>
     );
   }
 
   return (
-    <Card className="no-print">
-      <CardTitle
-        description={
-          <Text
-            ro="Descarcă planul în format PDF, trimite-l direct pe WhatsApp/email sau generează un link public read-only."
-            en="Download as PDF, share directly via WhatsApp/email, or generate a read-only public link."
-          />
-        }
-      >
-        <span className="flex items-center gap-2">
-          <FileText className="size-5 text-lime-text" />
-          <Text ro="Export & Partajare" en="Export & Share" />
-        </span>
-      </CardTitle>
-
+    <Card
+      variant="plate"
+      pad="md"
+      header={{
+        title: (
+          <span className="flex items-center gap-2">
+            <FileText className="size-4.5 text-accent-text" strokeWidth={1.75} />
+            <Text ro="Export & Partajare" en="Export & Share" />
+          </span>
+        ),
+        meta: (
+          <Badge tone="neutral">
+            <Text ro="LAB PAPER PDF" en="LAB PAPER PDF" />
+          </Badge>
+        ),
+      }}
+      className="no-print"
+    >
       {actionButtons}
 
       {shareLink && (
-        <div className="flex flex-col gap-2.5 rounded-md bg-inner p-3.5">
+        <Card variant="well" pad="md">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-[13px] font-semibold text-foreground">
-              <Globe className="size-4 text-ice-text" />
+            <span className="type-body-s flex items-center gap-1.5 font-medium text-text">
+              <Globe className="size-4 text-ice" strokeWidth={1.75} />
               <Text ro="Link public (fără cont)" en="Public read-only link (no login)" />
             </span>
-            <Badge tone={token ? "lime" : undefined}>
-              {token ? <Text ro="Activ" en="Active" /> : <Text ro="Inactiv" en="Disabled" />}
+            <Badge tone={token ? "accent" : "neutral"}>
+              {token ? <Text ro="ACTIV" en="ACTIVE" /> : <Text ro="INACTIV" en="DISABLED" />}
             </Badge>
           </div>
 
           {token ? (
-            <>
-              <div className="flex flex-wrap items-center gap-2 rounded-sm bg-card px-3 py-2 text-xs font-mono text-soft">
-                <Link2 className="size-3.5 shrink-0 text-muted" />
-                <span className="min-w-0 flex-1 truncate">{`/plan/${token}`}</span>
+            <div className="flex flex-col gap-2.5 pt-2">
+              <div className="flex items-center gap-2 rounded-sm border border-line bg-plate px-3 py-2">
+                <Link2 className="size-3.5 shrink-0 text-text-3" strokeWidth={1.75} />
+                <span className="type-readout-s min-w-0 flex-1 truncate text-text-2">{`/plan/${token}`}</span>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="secondary"
-                  small
+                  size="sm"
                   icon={copiedLink ? Check : Copy}
                   onClick={() => void handleCopyLink()}
                 >
@@ -273,47 +279,46 @@ export function MealPlanExportBar({
                   href={`/plan/${token}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-md bg-control px-3.5 text-sm font-semibold text-foreground transition-opacity active:opacity-80"
+                  className={buttonClass({ variant: "secondary", size: "sm" })}
                 >
-                  <ExternalLink className="size-4" />
-                  <Text ro="Deschide" en="Open" />
+                  <ExternalLink className="size-4" strokeWidth={1.75} />
+                  <span><Text ro="Deschide" en="Open" /></span>
                 </a>
                 <Button
-                  variant="outline"
-                  small
+                  variant="ghost"
+                  size="sm"
                   icon={RefreshCw}
-                  busy={busy === "link"}
+                  loading={busy === "link"}
                   disabled={busy !== null}
                   onClick={() => void handleShareLinkAction("regenerate")}
                 >
                   <Text ro="Regenerează" en="Regenerate" />
                 </Button>
                 <Button
-                  variant="outline"
-                  tone="red"
-                  small
+                  variant="danger"
+                  size="sm"
                   icon={Trash2}
-                  busy={busy === "link"}
+                  loading={busy === "link"}
                   disabled={busy !== null}
                   onClick={() => void handleShareLinkAction("disable")}
                 >
                   <Text ro="Revocă link" en="Revoke link" />
                 </Button>
               </div>
-            </>
+            </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <p className="type-body-s max-w-md text-text-2">
                 <Text
-                  ro="Oricine are linkul va putea vizualiza și descărca PDF-ul acestui plan (datele private ale clientului nu sunt expuse)."
-                  en="Anyone with the link can view and download this plan as PDF (private client details are never exposed)."
+                  ro="Oricine are linkul va putea vizualiza și descărca PDF-ul acestui plan."
+                  en="Anyone with the link can view and download this plan as PDF."
                 />
               </p>
               <Button
                 variant="secondary"
-                small
+                size="sm"
                 icon={Link2}
-                busy={busy === "link"}
+                loading={busy === "link"}
                 disabled={busy !== null}
                 onClick={() => void handleShareLinkAction("enable")}
               >
@@ -321,14 +326,10 @@ export function MealPlanExportBar({
               </Button>
             </div>
           )}
-        </div>
+        </Card>
       )}
 
-      {feedback && (
-        <Message tone={feedback.tone === "lime" ? "lime" : feedback.tone === "ice" ? "ice" : "red"}>
-          {feedback.text}
-        </Message>
-      )}
+      {feedback && <Message tone={feedback.tone}>{feedback.text}</Message>}
     </Card>
   );
 }

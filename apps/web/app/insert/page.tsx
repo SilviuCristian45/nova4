@@ -9,16 +9,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
   ClipboardList,
   Dumbbell,
   Heart,
-  Hourglass,
-  Plus,
-  Save,
-  Target,
-  Trophy,
   Play,
   Pause,
+  Plus,
+  Save,
   Square,
 } from "lucide-react";
 import { clientApi } from "@/lib/api/client";
@@ -63,10 +61,25 @@ import {
   cardioName,
 } from "@/lib/exercise-catalog";
 import { CardioRows, SetRows } from "@/app/components/workout-parts";
-import { PlateCalculatorButton } from "@/app/components/plate-calculator";
+import { PlateCalculatorButton, readSmallestPlatePairStep } from "@/app/components/plate-calculator";
 import { SupersetBar } from "@/app/components/superset-bar";
 import { advanceSuperset, type ActiveSuperset } from "@replog/shared";
-import { Badge, Button, Card, Eyebrow, Field, IconButton, Input, Message, Screen, Segmented, Select } from "@/app/components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  Eyebrow,
+  Field,
+  IconButton,
+  Input,
+  Message,
+  NumberWell,
+  Readout,
+  Screen,
+  Segmented,
+  Select,
+  cx,
+} from "@/app/components/ui";
 
 const DRAFT_KEY = "workout_draft_v1";
 
@@ -88,7 +101,7 @@ export default function InsertWorkoutPage() {
     <Suspense
       fallback={
         <Screen title={<Text ro="Antrenament nou" en="New workout" />}>
-          <p role="status" className="text-muted">
+          <p role="status" className="text-text-3">
             <Text ro="Se încarcă..." en="Loading..." />
           </p>
         </Screen>
@@ -185,10 +198,14 @@ function InsertWorkoutContent() {
   const resetTimer = () => setTimer(idleTimer);
 
   const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
+    const hrs = Math.floor(seconds / 3600);
+    const mins = Math.floor((seconds % 3600) / 60);
     const secs = seconds % 60;
-    return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
+    return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
   };
+
+  const [intelOpen, setIntelOpen] = useState(false);
+  const [moreInputsOpen, setMoreInputsOpen] = useState(false);
   // --------------------------
 
   function applyExerciseTarget(ex: ProgramWorkoutExercise) {
@@ -501,11 +518,13 @@ function InsertWorkoutContent() {
     ).has(newSet.id);
 
     if (isPersonalRecord) {
+      const accentColor =
+        getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "lime";
       confetti({
         particleCount: 50,
         spread: 80,
         origin: { y: 0.6 },
-        colors: ["#c8f031", "#e2ff7a", "#9fc21f"], // lime, the record colour
+        colors: [accentColor],
         zIndex: 100,
         disableForReducedMotion: true,
       });
@@ -562,6 +581,12 @@ function InsertWorkoutContent() {
     const celebrate = (next = "/") => {
       const duration = 2000;
       const end = Date.now() + duration;
+      const rootStyle = getComputedStyle(document.documentElement);
+      const confettiColors = [
+        rootStyle.getPropertyValue("--accent").trim(),
+        rootStyle.getPropertyValue("--gold").trim(),
+        rootStyle.getPropertyValue("--ice").trim(),
+      ].filter(Boolean);
 
       const frame = () => {
         confetti({
@@ -570,7 +595,7 @@ function InsertWorkoutContent() {
           spread: 55,
           origin: { x: 0 },
           disableForReducedMotion: true,
-          colors: ["#c8f031", "#ffc233", "#7cc4ff"],
+          colors: confettiColors,
         });
         confetti({
           particleCount: 5,
@@ -578,7 +603,7 @@ function InsertWorkoutContent() {
           spread: 55,
           origin: { x: 1 },
           disableForReducedMotion: true,
-          colors: ["#c8f031", "#ffc233", "#7cc4ff"],
+          colors: confettiColors,
         });
         if (Date.now() < end) requestAnimationFrame(frame);
       };
@@ -699,7 +724,7 @@ function InsertWorkoutContent() {
   if (!ready || (ownerId && loadedDraftKey !== draftKey && !error)) {
     return (
       <Screen title={t("Antrenament nou", "New workout")}>
-        <p role="status" className="text-muted">
+        <p role="status" className="text-text-3">
           {t("Se încarcă jurnalul local...", "Loading local log...")}
         </p>
       </Screen>
@@ -710,113 +735,169 @@ function InsertWorkoutContent() {
   const hasBoth = sessionSets.length > 0 && cardioEntries.length > 0;
   const activePlannedExercise = assignedPlan?.exercises.find((ex) => ex.exercise === exercise) ?? null;
   const totalVolumeKg = sessionSets.reduce((sum, s) => sum + (s.weight > 0 ? s.weight * s.reps : 0), 0);
+  const totalVolumeUnit = Math.round(toUnit(totalVolumeKg));
   const totalCardioMin = cardioEntries.reduce((sum, c) => sum + c.durationMin, 0);
   const prCount = personalRecords.size;
+  const distinctExercisesCount = new Set(sessionSets.map((s) => s.exercise)).size;
+  const weightStep = readSmallestPlatePairStep(unit);
+
+  // Superset advance hint on the 64px Log set button (e.g. A2 -> A3)
+  const supersetAdvanceHint = (() => {
+    if (!activeSuperset || activeSuperset.exercises.length < 2) return null;
+    const currIdx = activeSuperset.cursor;
+    const nextIdx = (currIdx + 1) % activeSuperset.exercises.length;
+    return `${activeSuperset.group}${currIdx + 1} → ${activeSuperset.group}${nextIdx + 1}`;
+  })();
+
+  const restNextLabel = activeSuperset
+    ? `${activeSuperset.group}${activeSuperset.cursor + 1} ${exercise}`
+    : exercise;
+
+  const hasIntelligence = Boolean(
+    activePlannedExercise || exerciseHint || recordHint || plateauHint || (recommendedPerformance && !recommendedIsNew),
+  );
+
+  const sessionHeaderControls = (
+    <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-2.5">
+        <span
+          aria-hidden="true"
+          className={cx(
+            "size-1.5 shrink-0 rounded-full",
+            isRunning ? "bg-accent" : "border border-text-3 bg-transparent",
+          )}
+        />
+        <span className="gym-stopwatch text-text">{formatTime(time)}</span>
+        <div className="flex items-center gap-1">
+          {!isRunning ? (
+            <IconButton
+              size="md"
+              variant="ghost"
+              icon={Play}
+              label={t("Pornește cronometrul", "Start timer")}
+              onClick={startTimer}
+            />
+          ) : (
+            <IconButton
+              size="md"
+              variant="ghost"
+              pressed
+              icon={Pause}
+              label={t("Pauză cronometru", "Pause timer")}
+              onClick={pauseTimer}
+            />
+          )}
+          <IconButton
+            size="md"
+            variant="ghost"
+            icon={Square}
+            label={t("Resetează cronometrul", "Reset timer")}
+            onClick={resetTimer}
+          />
+        </div>
+      </div>
+
+      {hasEntries && (
+        <Button
+          variant="secondary"
+          size="md"
+          icon={Save}
+          onClick={handleFinish}
+          loading={isSaving || saveLocked}
+        >
+          <Text ro="Finalizează" en="Finish" />
+        </Button>
+      )}
+    </div>
+  );
+
+  const telemetryStrip = (
+    <Card variant="well" pad="none">
+      <div className="grid grid-cols-2 divide-y divide-line sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        <div className="border-r border-line px-3 py-2.5 sm:border-r-0">
+          <Readout
+            label={mode === "strength" ? t("VOLUM", "VOLUME") : t("DURATĂ", "DURATION")}
+            value={
+              mode === "strength"
+                ? totalVolumeUnit.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "\u202F")
+                : totalCardioMin
+            }
+            unit={mode === "strength" ? unit.toUpperCase() : "MIN"}
+            size="m"
+          />
+        </div>
+        <div className="px-3 py-2.5">
+          <Readout
+            label={mode === "strength" ? t("SERII", "SETS") : t("INTRĂRI", "ENTRIES")}
+            value={mode === "strength" ? sessionSets.length : cardioEntries.length}
+            size="m"
+          />
+        </div>
+        <div className="border-r border-line px-3 py-2.5 sm:border-r-0">
+          <Readout label="PR" value={prCount} tone={prCount > 0 ? "accent" : undefined} size="m" />
+        </div>
+        <div className="px-3 py-2.5">
+          <Readout label="EX" value={distinctExercisesCount} size="m" />
+        </div>
+      </div>
+    </Card>
+  );
 
   return (
     <Screen
-      title={t("Antrenament nou", "New workout")}
-      right={
-        hasEntries ? (
-          <Button small icon={Save} onClick={handleFinish} busy={isSaving || saveLocked}>
-            <Text ro="Finalizează" en="Finish" />
-          </Button>
-        ) : undefined
-      }
+      width="floor"
+      back={false}
       className={restTimer.running || restTimer.finished ? "pb-36" : ""}
     >
+      {/* Mobile sticky 56px session header (L3 float, no radius, bottom hairline) */}
+      <div className="-mx-4 -mt-5 sticky top-14 z-20 flex h-14 items-center border-b border-line bg-float px-4 shadow-float lg:hidden">
+        <div className="w-full">{sessionHeaderControls}</div>
+      </div>
+
+      {/* Mobile telemetry strip directly under session header */}
+      <div className="lg:hidden">{telemetryStrip}</div>
+
       {draftConflict && assignedPlan && (
-        <Card tone="gold">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-gold-text" />
+        <Card variant="plate" pad="md">
+          <Message tone="gold">
             <div className="flex flex-col gap-1">
-              <p className="font-semibold text-foreground">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-text">
+                <AlertTriangle className="size-4 text-gold" strokeWidth={1.75} />
                 <Text ro="Ai deja o ciornă nefinalizată" en="You already have an unfinished draft" />
-              </p>
-              <p className="text-sm text-soft">
+              </span>
+              <span className="text-text-2">
                 <Text
-                  ro={`Nu ți-am șters seturile existente. Poți porni curat antrenamentul „${assignedPlan.title}” sau poți păstra ciorna curentă folosind țintele din program ca ghid.`}
+                  ro={`Nu ți-am șters seturile existente. Poți porni curat „${assignedPlan.title}” sau poți păstra ciorna curentă folosind țintele din program ca ghid.`}
                   en={`We kept your existing sets. Start "${assignedPlan.title}" fresh, or keep your current draft with the program targets as a guide.`}
                 />
-              </p>
+              </span>
             </div>
-          </div>
+          </Message>
           <div className="flex flex-wrap gap-2">
-            <Button small onClick={() => applyAssignedPlanToForm(assignedPlan, true)}>
-              <Text ro="Pornește curat din program" en="Start fresh from program" />
+            <Button variant="secondary" size="md" onClick={() => applyAssignedPlanToForm(assignedPlan, true)}>
+              <Text ro="Pornește curat" en="Start fresh" />
             </Button>
-            <Button variant="secondary" small onClick={() => setDraftConflict(false)}>
-              <Text ro="Păstrează ciorna și folosește ghidul" en="Keep draft & use guide" />
+            <Button variant="ghost" size="md" onClick={() => setDraftConflict(false)}>
+              <Text ro="Păstrează ciorna" en="Keep draft" />
             </Button>
           </div>
         </Card>
       )}
 
-      {/* Live Session Telemetry Strip: Timer + Live Volume/Sets/PRs + Mode Switch */}
-      <Card className="gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center justify-between gap-4 sm:justify-start">
-          <div className="flex flex-col gap-0.5">
-            <Eyebrow>{t("Cronometru sesiune", "Session timer")}</Eyebrow>
-            <span className={`font-mono text-[28px] font-bold leading-none tracking-[-0.03em] tabular-nums ${isRunning ? "text-lime-text" : "text-foreground"}`}>
-              {formatTime(time)}
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            {!isRunning ? (
-              <IconButton icon={Play} tone="lime" label={t("Pornește cronometrul", "Start timer")} onClick={startTimer} />
-            ) : (
-              <IconButton icon={Pause} tone="gold" label={t("Pauză cronometru", "Pause timer")} onClick={pauseTimer} />
-            )}
-            <IconButton icon={Square} label={t("Resetează cronometrul", "Reset timer")} onClick={resetTimer} />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-3 gap-4 border-t border-card-border pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-6">
-          <div className="flex flex-col gap-0.5">
-            <Eyebrow>{mode === "strength" ? t("Seturi", "Sets") : t("Activități", "Entries")}</Eyebrow>
-            <span className="font-mono text-[20px] font-bold leading-tight tabular-nums">
-              {mode === "strength" ? sessionSets.length : cardioEntries.length}
-            </span>
-          </div>
-          <div className="flex flex-col gap-0.5">
-            <Eyebrow>{mode === "strength" ? t("Volum", "Volume") : t("Durată", "Duration")}</Eyebrow>
-            <span className="font-mono text-[20px] font-bold leading-tight tabular-nums">
-              {mode === "strength"
-                ? totalVolumeKg > 0
-                  ? format(Math.round(totalVolumeKg))
-                  : `0 ${unit}`
-                : `${totalCardioMin}m`}
-            </span>
-          </div>
-          <div className="flex flex-col gap-0.5">
-            <Eyebrow>PR</Eyebrow>
-            <span className={`font-mono text-[20px] font-bold leading-tight tabular-nums ${prCount > 0 ? "text-lime-text" : "text-muted"}`}>
-              {prCount}
-            </span>
-          </div>
-        </div>
-      </Card>
-
+      {/* Assigned Coach Program Plan */}
       {assignedPlan && (
-        <Card className="relative overflow-hidden">
-          <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3.5px] bg-lime" />
-          <div className="flex flex-wrap items-start justify-between gap-2 pl-1">
-            <div className="flex flex-col gap-0.5">
-              <span className="flex items-center gap-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.09em] text-lime-text">
-                <ClipboardList className="size-3.5" />
-                {assignedPlan.programTitle || t("Program asignat", "Assigned program")}
-              </span>
-              <h2 className="text-[18px] font-bold tracking-[-0.02em]">{assignedPlan.title}</h2>
-            </div>
-            <Badge tone="lime">
-              {t("S", "W")}{assignedPlan.weekNumber}·{t("Z", "D")}{assignedPlan.dayNumber}
-            </Badge>
-          </div>
-          {assignedPlan.notes && (
-            <p className="ml-1 rounded-md border border-card-border bg-inner px-3 py-2 text-xs text-soft">{assignedPlan.notes}</p>
-          )}
+        <Card
+          variant="plate"
+          pad="md"
+          header={{
+            title: assignedPlan.title,
+            meta: `${assignedPlan.programTitle || t("PROGRAM", "PROGRAM")} · ${t("S", "W")}${assignedPlan.weekNumber}·${t("Z", "D")}${assignedPlan.dayNumber}`,
+            action: <ClipboardList className="size-4 text-text-3" strokeWidth={1.75} />,
+          }}
+        >
+          {assignedPlan.notes && <p className="type-body-s text-text-2">{assignedPlan.notes}</p>}
           {assignedPlan.workoutMode === "strength" && assignedPlan.exercises.length > 0 && (
-            <div className="ml-1 flex flex-col gap-1.5">
+            <div className="flex flex-col border-t border-line">
               {assignedPlan.exercises.map((planned) => {
                 const loggedCount = sessionSets.filter((s) => s.exercise === planned.exercise).length;
                 const done = loggedCount >= planned.target_sets;
@@ -826,11 +907,10 @@ function InsertWorkoutContent() {
                 return (
                   <div
                     key={planned.id}
-                    className={`flex items-center gap-1 rounded-md border pr-1.5 transition-colors ${
-                      selected
-                        ? "border-lime-border bg-lime-soft"
-                        : "border-card-border bg-inner hover:border-card-border-strong"
-                    }`}
+                    className={cx(
+                      "flex min-h-12 items-center gap-2 border-b border-line px-2 py-2 transition-colors dur-fast",
+                      selected && "bg-control",
+                    )}
                   >
                     <button
                       type="button"
@@ -838,21 +918,20 @@ function InsertWorkoutContent() {
                         setMode("strength");
                         applyExerciseTarget(planned);
                       }}
-                      className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-left"
+                      className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2 text-left"
                     >
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="flex items-center gap-1.5 text-[14px] font-semibold text-foreground">
-                          {done && <Check className="size-3.5 shrink-0 text-lime-text" />}
-                          <span className="truncate"><ExerciseName id={planned.exercise} /></span>
+                        <span className="type-body flex items-center gap-1.5 font-medium text-text">
+                          {done && <Check className="size-4 shrink-0 text-accent-text" strokeWidth={2} />}
+                          <span className="truncate">
+                            <ExerciseName id={planned.exercise} />
+                          </span>
                         </span>
-                        <span className="font-mono text-[11.5px] text-soft">
-                          {t("Țintă", "Target")}: {targetText}
+                        <span className="type-micro text-text-3">
+                          {t("ȚINTĂ", "TARGET")}: {targetText}
                         </span>
-                        {planned.notes && (
-                          <span className="text-xs text-muted">{planned.notes}</span>
-                        )}
                       </span>
-                      <Badge tone={done ? "lime" : undefined}>
+                      <Badge tone={done ? "accent" : "outline"}>
                         {loggedCount}/{planned.target_sets}
                       </Badge>
                     </button>
@@ -863,17 +942,16 @@ function InsertWorkoutContent() {
             </div>
           )}
           {assignedPlan.workoutMode === "cardio" && assignedPlan.cardio.length > 0 && (
-            <div className="ml-1 flex flex-col gap-1.5">
+            <div className="flex flex-col border-t border-line">
               {assignedPlan.cardio.map((planned) => {
                 const selected = mode === "cardio" && cardioActivity === planned.activity;
                 return (
                   <div
                     key={planned.id}
-                    className={`flex items-center gap-1 rounded-md border pr-1.5 transition-colors ${
-                      selected
-                        ? "border-lime-border bg-lime-soft"
-                        : "border-card-border bg-inner hover:border-card-border-strong"
-                    }`}
+                    className={cx(
+                      "flex min-h-12 items-center gap-2 border-b border-line px-2 py-2 transition-colors dur-fast",
+                      selected && "bg-control",
+                    )}
                   >
                     <button
                       type="button"
@@ -882,13 +960,12 @@ function InsertWorkoutContent() {
                         setCardioActivity(planned.activity);
                         setCardioDuration(String(planned.target_duration_min));
                       }}
-                      className="flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2.5 text-left"
+                      className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2 text-left"
                     >
-                      <span className="flex min-w-0 flex-col gap-0.5">
-                        <span className="font-semibold text-foreground">{cardioName(planned.activity, language)}</span>
-                        {planned.notes && <span className="text-xs text-muted">{planned.notes}</span>}
+                      <span className="type-body truncate font-medium text-text">
+                        {cardioName(planned.activity, language)}
                       </span>
-                      <Badge tone="coral">{planned.target_duration_min} min</Badge>
+                      <Badge tone="ice">{planned.target_duration_min} MIN</Badge>
                     </button>
                     <ExerciseGifButton exercise={planned.activity} compact />
                   </div>
@@ -899,9 +976,13 @@ function InsertWorkoutContent() {
         </Card>
       )}
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-start">
-        <div className="flex min-w-0 flex-col gap-4">
+      {/* Desktop 7/5 Grid (Section 4.3) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start lg:gap-8">
+        {/* Left 7 cols: Mode, Superset strip, Exercise plate, NumberWell entry, 64px Log set */}
+        <div className="flex min-w-0 flex-col gap-5 lg:col-span-7">
           <Segmented
+            size="md"
+            fit="equal"
             label={t("Tip de antrenament", "Workout mode")}
             value={mode}
             onChange={setMode}
@@ -912,136 +993,229 @@ function InsertWorkoutContent() {
           />
 
           {mode === "strength" && (
-            <form onSubmit={handleAddSet}>
-              <Card>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <Field label={<Text ro="Împărțire" en="Split" />}>
-                    <Select
-                      title={t("Împărțire", "Split")}
-                      value={split}
-                      onChange={(value) => {
-                        const nextSplit = value as Split;
-                        setSplit(nextSplit);
-                        const nextList = getExercisesForSplit(nextSplit);
-                        if (nextList[0]) setExercise(nextList[0]);
-                      }}
-                      options={SPLITS.map((s) => ({ value: s, label: workoutLabelText(s, t) }))}
+            <form onSubmit={handleAddSet} className="flex flex-col gap-5">
+              {/* Superset Strip */}
+              <SupersetBar
+                active={activeSuperset}
+                currentExercise={exercise}
+                existingSets={sessionSets}
+                onStart={(ss) => {
+                  setActiveSuperset(ss);
+                  if (ss.exercises[0]) setExercise(ss.exercises[0]);
+                }}
+                onSelectExercise={(ex, idx) => {
+                  setExercise(ex);
+                  setActiveSuperset((prev) => (prev ? { ...prev, cursor: idx } : null));
+                }}
+                onToggleRestMode={() =>
+                  setActiveSuperset((prev) =>
+                    prev ? { ...prev, restOnlyAfterRound: !prev.restOnlyAfterRound } : null,
+                  )
+                }
+                onEnd={() => setActiveSuperset(null)}
+              />
+
+              {/* Exercise Plate + Intelligence line/disclosure */}
+              <Card variant="plate" pad="md" className="gap-3">
+                <div className="flex items-end gap-2">
+                  <div className="min-w-0 flex-1">
+                    <ExerciseCombobox
+                      key={split}
+                      exercises={availableExercises}
+                      value={exercise}
+                      onChange={setExercise}
                     />
-                  </Field>
-                  <Field label={<Text ro="Tip set" en="Set type" />}>
-                    <Select
-                      title={t("Tip set", "Set type")}
-                      value={setType}
-                      onChange={(value) => setSetType(value as SetType)}
-                      options={SET_TYPES.map((type) => ({ value: type, label: workoutLabelText(type, t) }))}
-                    />
-                  </Field>
+                  </div>
+                  <ExerciseGifButton exercise={exercise} />
                 </div>
 
-                <div className="flex flex-col gap-2.5">
-                  <SupersetBar
-                    active={activeSuperset}
-                    currentExercise={exercise}
-                    existingSets={sessionSets}
-                    onStart={(ss) => {
-                      setActiveSuperset(ss);
-                      if (ss.exercises[0]) setExercise(ss.exercises[0]);
-                    }}
-                    onSelectExercise={(ex, idx) => {
-                      setExercise(ex);
-                      setActiveSuperset((prev) => (prev ? { ...prev, cursor: idx } : null));
-                    }}
-                    onToggleRestMode={() =>
-                      setActiveSuperset((prev) =>
-                        prev ? { ...prev, restOnlyAfterRound: !prev.restOnlyAfterRound } : null,
-                      )
-                    }
-                    onEnd={() => setActiveSuperset(null)}
-                  />
-                  <ExerciseCombobox key={split} exercises={availableExercises} value={exercise} onChange={setExercise} />
+                {/* Single-line Intelligence strip -> tappable disclosure */}
+                {hasIntelligence && (
+                  <div className="border-t border-line pt-2.5">
+                    <button
+                      type="button"
+                      aria-expanded={intelOpen}
+                      onClick={() => setIntelOpen((v) => !v)}
+                      className="flex min-h-12 w-full items-center justify-between gap-2 text-left transition-colors dur-fast"
+                    >
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                        {record && (
+                          <span className="type-micro text-text-3">
+                            PR{" "}
+                            <span className="text-text-2">
+                              {record.weight > 0 ? `${format(record.weight)}×` : ""}
+                              {record.reps}
+                            </span>
+                          </span>
+                        )}
+                        {record && record.weight > 0 && (
+                          <span className="type-micro text-text-3">
+                            · E1RM <span className="text-text-2">{format(estimateOneRepMax(record.weight, record.reps))}</span>
+                          </span>
+                        )}
+                        {recommendedPerformance && !recommendedIsNew && (
+                          <span className="type-micro text-accent-text">· {recommendedPerformance}</span>
+                        )}
+                        {!record && exerciseHint && (
+                          <span className="type-body-s truncate text-text-2">{exerciseHint}</span>
+                        )}
+                      </div>
+                      <ChevronDown
+                        className={cx(
+                          "size-4 shrink-0 text-text-3 transition-transform dur-slow",
+                          intelOpen && "rotate-180",
+                        )}
+                        strokeWidth={1.75}
+                      />
+                    </button>
 
-                  {/* Structured exercise intelligence panel (coach target, history, all-time PR, plateau, progression) */}
-                  {(activePlannedExercise || exerciseHint || recordHint || plateauHint || recommendedPerformance) && (
-                    <div className="flex flex-col gap-2 rounded-md border border-card-border bg-inner p-3 text-[12.5px]">
-                      {activePlannedExercise && (
-                        <p className="flex items-center gap-2 font-semibold text-ice-text">
-                          <Target className="size-3.5 shrink-0" />
-                          <span>{t("Țintă antrenor", "Coach target")}: {formatExerciseTarget(activePlannedExercise, format, t)}</span>
-                        </p>
-                      )}
-                      {exerciseHint && (
-                        <p className={`flex items-center gap-2 font-medium ${
-                          latestRecord ? "font-semibold text-lime-text" : exerciseHint.includes(t("Exercițiu nou", "New exercise")) ? "text-muted" : "text-foreground"
-                        }`}>
-                          {latestRecord && <Trophy className="size-3.5 shrink-0 text-lime-text" />}
-                          <span>{exerciseHint}</span>
-                        </p>
-                      )}
-                      {recordHint && (
-                        <p className="flex items-center gap-2 font-mono text-[11.5px] text-soft">
-                          <Trophy className="size-3.5 shrink-0 text-gold-text" />
-                          <span>{recordHint}</span>
-                        </p>
-                      )}
-                      {plateauHint && (
-                        <p role="status" className="flex items-start gap-2 rounded-sm border border-gold-border bg-gold-soft px-2.5 py-1.5 font-medium text-gold-text">
-                          <Hourglass className="mt-0.5 size-3.5 shrink-0" />
-                          <span>{plateauHint}</span>
-                        </p>
-                      )}
-                      {recommendedPerformance && !recommendedIsNew && (
-                        <p className="flex items-center gap-2 border-t border-card-border pt-2 font-semibold text-lime-text">
-                          <span>{recommendedPerformance}</span>
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
+                    {intelOpen && (
+                      <div className="flex flex-col gap-2.5 border-t border-line pt-3">
+                        {activePlannedExercise && (
+                          <Message tone="ice">
+                            {t("Țintă antrenor", "Coach target")}:{" "}
+                            {formatExerciseTarget(activePlannedExercise, format, t)}
+                          </Message>
+                        )}
+                        {exerciseHint && (
+                          <p className="type-body-s text-text-2">{exerciseHint}</p>
+                        )}
+                        {recordHint && (
+                          <p className="type-micro text-text-3">{recordHint}</p>
+                        )}
+                        {plateauHint && <Message tone="gold">{plateauHint}</Message>}
+                      </div>
+                    )}
+                  </div>
+                )}
 
-                <div className="grid grid-cols-4 gap-2">
-                  <Field label={<Text ro="Set" en="Set" />} htmlFor="set-number">
-                    <Input id="set-number" center type="number" readOnly aria-readonly="true"
-                      value={sessionSets.filter((s) => s.exercise === exercise).length + 1} compact />
-                  </Field>
-                  <Field label={unit} htmlFor="set-weight">
-                    <Input id="set-weight" big type="number" inputMode="decimal" step="0.5" min={0} max={Math.floor(toUnit(10000))}
-                      value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="0" compact />
-                  </Field>
-                  <Field label={<Text ro="Repetări" en="Reps" />} htmlFor="set-reps">
-                    <Input id="set-reps" big type="number" inputMode="numeric" min={1} required
-                      value={reps} onChange={(e) => setReps(e.target.value)} placeholder="0" compact />
-                  </Field>
-                  <Field label="RIR" htmlFor="set-rir">
-                    <Input id="set-rir" big type="number" inputMode="numeric" min={0} max={5}
-                      value={rir} onChange={(e) => setRir(e.target.value)} placeholder="–" compact />
-                  </Field>
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <PlateCalculatorButton
-                    exercise={exercise}
-                    currentWeight={weight}
-                    onApply={(val) => setWeight(val)}
-                  />
-                </div>
-
-                <Field label={<><Text ro="Notițe" en="Notes" /> <span className="font-normal opacity-70"><Text ro="(opțional)" en="(optional)" /></span></>} htmlFor="set-notes">
-                  <Input id="set-notes" type="text" maxLength={99} value={notes} onChange={(e) => setNotes(e.target.value)}
-                    placeholder={t("Ex: Scaunul la 3...", "E.g. Seat at 3...")} />
-                </Field>
-
-                <Button type="submit" icon={Plus} className="w-full">
-                  <Text ro="Adaugă setul" en="Add set" />
-                </Button>
-                <RestTimerSettings timer={restTimer} />
+                {plateauHint && !intelOpen && <Message tone="gold">{plateauHint}</Message>}
               </Card>
+
+              {/* Entry: Two NumberWell size="lg" side-by-side (WEIGHT + REPS) */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <NumberWell
+                  id="set-weight"
+                  label={t("GREUTATE", "WEIGHT")}
+                  unit={unit.toUpperCase()}
+                  value={Number(weight) || 0}
+                  onChange={(next) => setWeight(next > 0 ? String(next) : "")}
+                  step={weightStep}
+                  min={0}
+                  max={Math.floor(toUnit(10000))}
+                  precision={2}
+                  size="lg"
+                  headerAction={
+                    <PlateCalculatorButton
+                      compactIcon
+                      exercise={exercise}
+                      currentWeight={weight}
+                      onApply={(val) => setWeight(val)}
+                    />
+                  }
+                />
+                <NumberWell
+                  id="set-reps"
+                  label={t("REPETĂRI", "REPS")}
+                  value={Number(reps) || 0}
+                  onChange={(next) => setReps(next > 0 ? String(Math.round(next)) : "")}
+                  step={1}
+                  min={0}
+                  max={500}
+                  precision={0}
+                  size="lg"
+                />
+              </div>
+
+              {/* Log set: Primary XL block (64px) — the ONE lime filled CTA on /insert */}
+              <Button type="submit" variant="primary" size="xl" block>
+                <span className="flex flex-col items-center leading-tight">
+                  <span>{t("Salvează seria", "Log set")}</span>
+                  {supersetAdvanceHint && (
+                    <span className="type-micro text-accent-ink/80">{supersetAdvanceHint}</span>
+                  )}
+                </span>
+              </Button>
+
+              {/* Secondary inputs collapsed behind a clean disclosure */}
+              <div className="border-t border-line pt-2">
+                <button
+                  type="button"
+                  aria-expanded={moreInputsOpen}
+                  onClick={() => setMoreInputsOpen((v) => !v)}
+                  className="flex min-h-12 w-full items-center justify-between gap-2 text-left text-text-2 transition-colors dur-fast hover:text-text"
+                >
+                  <span className="type-micro">
+                    {t("OPȚIUNI SET · SPLIT / TIP / RIR / NOTIȚE / PAUZĂ", "SET OPTIONS · SPLIT / TYPE / RIR / NOTES / REST")}
+                  </span>
+                  <ChevronDown
+                    className={cx("size-4 shrink-0 transition-transform dur-slow", moreInputsOpen && "rotate-180")}
+                    strokeWidth={1.75}
+                  />
+                </button>
+
+                {moreInputsOpen && (
+                  <Card variant="plate" pad="md" className="mt-2 gap-4">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <Field label={<Text ro="ÎMPĂRȚIRE" en="SPLIT" />}>
+                        <Select
+                          title={t("Împărțire", "Split")}
+                          value={split}
+                          onChange={(value) => {
+                            const nextSplit = value as Split;
+                            setSplit(nextSplit);
+                            const nextList = getExercisesForSplit(nextSplit);
+                            if (nextList[0]) setExercise(nextList[0]);
+                          }}
+                          options={SPLITS.map((s) => ({ value: s, label: workoutLabelText(s, t) }))}
+                        />
+                      </Field>
+                      <Field label={<Text ro="TIP SET" en="SET TYPE" />}>
+                        <Select
+                          title={t("Tip set", "Set type")}
+                          value={setType}
+                          onChange={(value) => setSetType(value as SetType)}
+                          options={SET_TYPES.map((type) => ({ value: type, label: workoutLabelText(type, t) }))}
+                        />
+                      </Field>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <NumberWell
+                        id="set-rir"
+                        label="RIR"
+                        value={rir === "" ? 0 : Number(rir)}
+                        onChange={(next) => setRir(next >= 0 ? String(Math.round(next)) : "")}
+                        step={1}
+                        min={0}
+                        max={5}
+                        precision={0}
+                        size="md"
+                      />
+                      <Field label={<Text ro="NOTIȚE" en="NOTES" />} htmlFor="set-notes">
+                        <Input
+                          id="set-notes"
+                          type="text"
+                          tall
+                          maxLength={99}
+                          value={notes}
+                          onChange={(e) => setNotes(e.target.value)}
+                          placeholder={t("Ex: Scaunul la 3...", "E.g. Seat at 3...")}
+                        />
+                      </Field>
+                    </div>
+
+                    <RestTimerSettings timer={restTimer} />
+                  </Card>
+                )}
+              </div>
             </form>
           )}
 
           {mode === "cardio" && (
-            <form onSubmit={handleAddCardio}>
-              <Card>
-                <Field label={<Text ro="Activitate (LISS / HIIT)" en="Activity (LISS / HIIT)" />}>
+            <form onSubmit={handleAddCardio} className="flex flex-col gap-5">
+              <Card variant="plate" pad="md" className="gap-4">
+                <Field label={<Text ro="ACTIVITATE (LISS / HIIT)" en="ACTIVITY (LISS / HIIT)" />}>
                   <div className="flex items-center gap-2">
                     <div className="min-w-0 flex-1">
                       <Select
@@ -1051,44 +1225,71 @@ function InsertWorkoutContent() {
                         options={CARDIO_ACTIVITIES.map((act) => ({ value: act, label: cardioName(act, language) }))}
                       />
                     </div>
-                    {cardioActivity && <ExerciseGifButton exercise={cardioActivity} className="bg-inner" />}
+                    {cardioActivity && <ExerciseGifButton exercise={cardioActivity} />}
                   </div>
                 </Field>
-                <Field label={<Text ro="Durată (minute)" en="Duration (minutes)" />} htmlFor="cardio-duration">
-                  <Input id="cardio-duration" big type="number" inputMode="numeric" min={1} required
-                    value={cardioDuration} onChange={(e) => setCardioDuration(e.target.value)} placeholder={t("ex: 30", "e.g. 30")} />
-                </Field>
-                <Button type="submit" icon={Plus} className="w-full">
-                  <Text ro="Adaugă activitatea" en="Add activity" />
-                </Button>
+                <NumberWell
+                  id="cardio-duration"
+                  label={t("DURATĂ", "DURATION")}
+                  unit="MIN"
+                  value={Number(cardioDuration) || 0}
+                  onChange={(next) => setCardioDuration(next > 0 ? String(Math.round(next)) : "")}
+                  step={5}
+                  min={0}
+                  max={600}
+                  precision={0}
+                  size="lg"
+                />
               </Card>
+              <Button type="submit" variant="primary" size="xl" block icon={Plus}>
+                <Text ro="Adaugă activitatea" en="Add activity" />
+              </Button>
             </form>
           )}
         </div>
 
-        <div className="flex min-w-0 flex-col gap-3.5 lg:sticky lg:top-6">
-          <div className="flex items-center justify-between gap-2 px-0.5">
+        {/* Right 5 cols (sticky on desktop): Session header + Telemetry strip + Session log */}
+        <div className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-6 lg:col-span-5">
+          <div className="hidden lg:flex lg:flex-col lg:gap-4">
+            <Card variant="plate" pad="md">
+              {sessionHeaderControls}
+            </Card>
+            {telemetryStrip}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 border-t border-line pt-4 lg:border-t-0 lg:pt-0">
             <Eyebrow>
-              <Text ro="Sesiunea curentă" en="Current session" />
+              <Text ro="JURNAL SESIUNE" en="SESSION LOG" />
             </Eyebrow>
-            <span className="font-mono text-[11px] font-semibold text-muted tabular-nums">
+            <span className="type-micro text-text-3">
               {hasBoth
-                ? `${sessionSets.length} ${t("seturi", "sets")} · ${totalCardioMin}m cardio`
+                ? `${sessionSets.length} ${t("SERII", "SETS")} · ${totalCardioMin}M`
                 : sessionSets.length > 0 || mode === "strength"
-                  ? `${sessionSets.length} ${t("seturi", "sets")}`
-                  : `${cardioEntries.length} ${t("intrări", "entries")}`}
+                  ? `${sessionSets.length} ${t("SERII", "SETS")}`
+                  : `${cardioEntries.length} ${t("INTRĂRI", "ENTRIES")}`}
             </span>
           </div>
 
           {(sessionSets.length > 0 || (mode === "strength" && cardioEntries.length === 0)) && (
             <SetRows
               rows={sessionSets.map((s, index) => ({
-                key: s.id, ordinal: ordinals[index], exercise: s.exercise, weightKg: s.weight, reps: s.reps,
-                rir: s.rir, setType: s.setType, notes: s.notes, record: personalRecords.has(s.id),
-                supersetGroup: s.supersetGroup, supersetOrder: s.supersetOrder,
+                key: s.id,
+                ordinal: ordinals[index],
+                exercise: s.exercise,
+                weightKg: s.weight,
+                reps: s.reps,
+                rir: s.rir,
+                setType: s.setType,
+                notes: s.notes,
+                record: personalRecords.has(s.id),
+                supersetGroup: s.supersetGroup,
+                supersetOrder: s.supersetOrder,
               }))}
               onRemove={(key) => setSessionSets((prev) => prev.filter((x) => x.id !== key))}
-              empty={t("Niciun set încă. Poți combina greutăți și cardio în aceeași sesiune.", "No sets yet. You can combine strength and cardio in the same session.")}
+              empty={t(
+                "Nicio serie încă. Introdu greutatea și repetările și apasă Salvează seria.",
+                "No sets logged yet. Enter weight and reps and tap Log set.",
+              )}
             />
           )}
 
@@ -1100,23 +1301,33 @@ function InsertWorkoutContent() {
             />
           )}
 
-          {error && <Message>{error}</Message>}
+          {error && <Message tone="red">{error}</Message>}
 
           {hasEntries && (
-            <Button large icon={Save} onClick={handleFinish} busy={isSaving || saveLocked} className="mt-1 w-full">
-              {hasBoth
-                ? <Text ro="Finalizează (Forță + Cardio)" en="Finish (Strength + Cardio)" />
-                : <Text ro="Finalizează antrenamentul" en="Finish workout" />}
+            <Button
+              variant="secondary"
+              size="lg"
+              block
+              icon={Save}
+              onClick={handleFinish}
+              loading={isSaving || saveLocked}
+            >
+              {hasBoth ? (
+                <Text ro="Finalizează (Forță + Cardio)" en="Finish (Strength + Cardio)" />
+              ) : (
+                <Text ro="Finalizează antrenamentul" en="Finish workout" />
+              )}
             </Button>
           )}
         </div>
       </div>
-      <RestTimerBar timer={restTimer} />
+
+      <RestTimerBar timer={restTimer} nextLabel={restNextLabel} />
+
       {finished && (
         <WorkoutSummaryDialog
           input={finished.input}
           onClose={() => {
-            // /offline needs a full load: without network the router cannot fetch it.
             if (finished.next === "/offline") window.location.assign(finished.next);
             else router.push(finished.next);
           }}

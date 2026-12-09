@@ -1,38 +1,35 @@
-// Client-side Canvas 2D PNG renderer for RepLog PR Cards and Period Wrapped Cards.
-// Pure obsidian (#09090b) & acid-lime (#c8f031) palette, zero external deps, 100% offline/private.
+// Instrument Canvas 2D PNG renderer for RepLog PR Cards and Wrapped Cards (Section 4.4).
+// Reads every colour, font, and geometry constant from share-card-tokens.ts (zero hex/rgba literals, zero gradients).
+// Preloads Geist + JetBrains Mono via document.fonts.load before drawing.
 
 import type { PrShareCardInput, ShareAspect, WrappedSummary } from "@replog/shared";
+import {
+  SHARE_CARD_DOMAIN,
+  SHARE_CARD_FONTS,
+  SHARE_CARD_GEOMETRY,
+  SHARE_CARD_PALETTES,
+  type ShareCardTheme,
+} from "./share-card-tokens";
 
-const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-const MONO = "ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace";
-
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
+async function ensureFontsLoaded() {
+  if (typeof document === "undefined" || !("fonts" in document)) return;
+  try {
+    await Promise.all(
+      SHARE_CARD_FONTS.preloadSpecs.map((spec) => document.fonts.load(spec).catch(() => [])),
+    );
+    await document.fonts.ready;
+  } catch {
+    // Proceed with best available face if browser restricts FontFaceSet.
+  }
 }
 
-function drawObsidianBackground(ctx: CanvasRenderingContext2D, W: number, H: number) {
-  const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, "#09090b");
-  bg.addColorStop(0.55, "#0d0f08");
-  bg.addColorStop(1, "#1a2405");
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
-
-  const glow = ctx.createRadialGradient(W * 0.85, H * 0.14, 0, W * 0.85, H * 0.14, W * 0.65);
-  glow.addColorStop(0, "rgba(200, 240, 49, 0.28)");
-  glow.addColorStop(1, "rgba(200, 240, 49, 0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, H);
-}
-
-function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number): string[] {
-  const words = text.split(/\s+/);
+function wrapLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let current = "";
   for (const word of words) {
@@ -49,20 +46,77 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
   return lines;
 }
 
+function drawTrackedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  letterSpacingPx: number,
+) {
+  if (letterSpacingPx === 0) {
+    ctx.fillText(text, x, y);
+    return;
+  }
+  let cursor = x;
+  for (const ch of text) {
+    ctx.fillText(ch, cursor, y);
+    cursor += ctx.measureText(ch).width + letterSpacingPx;
+  }
+}
+
 function toPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("PNG generation failed"))), "image/png");
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("PNG generation failed"))),
+      "image/png",
+    );
   });
+}
+
+function splitNumberAndUnit(formatted: string): { num: string; unit: string } {
+  const match = formatted.trim().match(/^([\d.,\s\u00A0\u202F]+)\s*(.*)$/);
+  if (!match) return { num: formatted.trim(), unit: "" };
+  return { num: match[1].trim(), unit: (match[2] ?? "").trim().toUpperCase() };
+}
+
+function drawFooter(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  margin: number,
+  fontSize: number,
+  leftLabel: string,
+  palette: (typeof SHARE_CARD_PALETTES)[ShareCardTheme],
+) {
+  const ruleY = height - margin - 52;
+  ctx.strokeStyle = palette.rule;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(margin, ruleY);
+  ctx.lineTo(width - margin, ruleY);
+  ctx.stroke();
+
+  ctx.font = `500 ${fontSize}px ${SHARE_CARD_FONTS.mono}`;
+  ctx.fillStyle = palette.text3;
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  ctx.fillText(leftLabel, margin, height - margin);
+  ctx.textAlign = "right";
+  ctx.fillText(SHARE_CARD_DOMAIN, width - margin, height - margin);
+  ctx.textAlign = "left";
 }
 
 export async function renderPrCardCanvas(
   input: PrShareCardInput,
   options: {
     aspect: ShareAspect;
+    theme?: ShareCardTheme;
     exerciseLabel: string;
     dateLabel: string;
     weightFormatted: string;
     oneRmFormatted: string;
+    deltaLabel?: string;
+    sparkline?: number[];
     hideDate?: boolean;
     labels: {
       badge: string;
@@ -73,9 +127,13 @@ export async function renderPrCardCanvas(
     };
   },
 ): Promise<Blob> {
-  const W = 1080;
-  const H = options.aspect === "story" ? 1920 : 1350;
-  const pad = 76;
+  await ensureFontsLoaded();
+
+  const theme: ShareCardTheme = options.theme ?? "obsidian";
+  const palette = SHARE_CARD_PALETTES[theme];
+  const geo = SHARE_CARD_GEOMETRY[options.aspect];
+  const { width: W, height: H, margin } = geo;
+  const contentW = W - margin * 2;
 
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -83,99 +141,203 @@ export async function renderPrCardCanvas(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas is not available");
 
-  drawObsidianBackground(ctx, W, H);
+  // Single flat surface fill (zero gradients)
+  ctx.fillStyle = palette.canvas;
+  ctx.fillRect(0, 0, W, H);
 
-  const topOffset = options.aspect === "story" ? 210 : 96;
-
-  // Brand + PR badge
-  roundRect(ctx, pad, topOffset, 290, 52, 26);
-  ctx.fillStyle = "rgba(200, 240, 49, 0.16)";
-  ctx.fill();
-  ctx.strokeStyle = "rgba(200, 240, 49, 0.55)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  ctx.font = `700 22px ${MONO}`;
-  ctx.fillStyle = "#c8f031";
-  ctx.textBaseline = "middle";
-  ctx.fillText(`★  ${options.labels.badge.toUpperCase()}`, pad + 26, topOffset + 27);
-
-  // Exercise Name
+  // Top header row (above Story safe zone)
+  const headerY = margin + geo.headerSize;
+  ctx.font = `600 ${geo.headerSize}px ${SHARE_CARD_FONTS.mono}`;
+  ctx.fillStyle = palette.text;
   ctx.textBaseline = "alphabetic";
-  ctx.font = `800 66px ${FONT}`;
-  ctx.fillStyle = "#fafafa";
-  const titleLines = wrapLines(ctx, options.exerciseLabel, W - pad * 2, 2);
-  let y = topOffset + 145;
-  for (const line of titleLines) {
-    ctx.fillText(line, pad, y);
-    y += 78;
+  drawTrackedText(ctx, "REPLOG", margin, headerY, Math.round(geo.headerSize * 0.18));
+
+  if (!options.hideDate) {
+    ctx.font = `500 ${geo.headerSize}px ${SHARE_CARD_FONTS.mono}`;
+    ctx.fillStyle = palette.text3;
+    ctx.textAlign = "right";
+    ctx.fillText(options.dateLabel.toUpperCase(), W - margin, headerY);
+    ctx.textAlign = "left";
   }
 
-  // Hero card
-  const heroY = y + 36;
-  const heroH = options.aspect === "story" ? 440 : 380;
-  roundRect(ctx, pad, heroY, W - pad * 2, heroH, 32);
-  ctx.fillStyle = "#141417";
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.1)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // Main content starts below Story safeTop
+  let y = geo.safeTop;
 
-  // Accent bar on left of hero card
-  roundRect(ctx, pad, heroY + 28, 8, heroH - 56, 4);
-  ctx.fillStyle = "#c8f031";
-  ctx.fill();
+  // Badge: 56px tall #C8F031 block with PERSONAL RECORD / RECORD PERSONAL in mono 600 #0B0C05
+  const badgeText = options.labels.badge.toUpperCase();
+  ctx.font = `600 ${geo.badgeFontSize}px ${SHARE_CARD_FONTS.mono}`;
+  const badgeTrack = Math.round(geo.badgeFontSize * 0.1);
+  const badgeTextW =
+    ctx.measureText(badgeText).width + Math.max(0, badgeText.length - 1) * badgeTrack;
+  const badgeW = Math.min(contentW, badgeTextW + 44);
+  ctx.fillStyle = palette.accent;
+  ctx.fillRect(margin, y, badgeW, geo.badgeHeight);
+  ctx.fillStyle = palette.accentInk;
+  ctx.textBaseline = "middle";
+  drawTrackedText(ctx, badgeText, margin + 22, y + geo.badgeHeight / 2 + 1, badgeTrack);
 
-  ctx.font = `600 24px ${MONO}`;
-  ctx.fillStyle = "#a1a1aa";
-  ctx.fillText(options.labels.bestSet.toUpperCase(), pad + 44, heroY + 78);
+  // Exercise name: Geist 600, max 2 lines
+  y += geo.badgeHeight + 56;
+  ctx.textBaseline = "alphabetic";
+  ctx.font = `600 ${geo.exerciseSize}px ${SHARE_CARD_FONTS.sans}`;
+  ctx.fillStyle = palette.text;
+  const titleLines = wrapLines(ctx, options.exerciseLabel, contentW, 2);
+  for (const line of titleLines) {
+    ctx.fillText(line, margin, y);
+    y += Math.round(geo.exerciseSize * 1.15);
+  }
 
-  const liftText = `${options.weightFormatted} × ${input.reps}`;
-  ctx.font = `800 112px ${MONO}`;
-  ctx.fillStyle = "#fafafa";
-  ctx.fillText(liftText, pad + 44, heroY + 215);
+  // Hero weight readout (JetBrains Mono 600 320px Story / 260px Post, auto-fit to contentW)
+  const { num: weightNum, unit: weightUnit } = splitNumberAndUnit(options.weightFormatted);
+  let heroFontSize = geo.heroSize;
+  ctx.font = `600 ${geo.unitSize}px ${SHARE_CARD_FONTS.mono}`;
+  const unitW = weightUnit ? ctx.measureText(weightUnit).width + 24 : 0;
+  while (heroFontSize > 120) {
+    ctx.font = `600 ${heroFontSize}px ${SHARE_CARD_FONTS.mono}`;
+    if (ctx.measureText(weightNum).width + unitW <= contentW) break;
+    heroFontSize -= 16;
+  }
 
-  ctx.font = `500 28px ${FONT}`;
-  ctx.fillStyle = "#a1a1aa";
-  const subParts = [`${input.reps} ${options.labels.reps}`];
+  y += Math.round(heroFontSize * 0.92);
+  ctx.font = `600 ${heroFontSize}px ${SHARE_CARD_FONTS.mono}`;
+  ctx.fillStyle = palette.text;
+  ctx.fillText(weightNum, margin, y);
+  const numMeasuredW = ctx.measureText(weightNum).width;
+
+  if (weightUnit) {
+    ctx.font = `500 ${geo.unitSize}px ${SHARE_CARD_FONTS.mono}`;
+    ctx.fillStyle = palette.text3;
+    ctx.fillText(weightUnit, margin + numMeasuredW + 20, y);
+  }
+
+  // Sub line: x N REPS · E1RM ... (extra clearance for Romanian decimal comma descender)
+  y += 96;
+  ctx.font = `500 ${geo.subSize}px ${SHARE_CARD_FONTS.mono}`;
+  ctx.fillStyle = palette.text2;
+  const subParts = [
+    `× ${input.reps} ${options.labels.reps.toUpperCase()}`,
+    `${options.labels.est1rm.toUpperCase()} ${options.oneRmFormatted.toUpperCase()}`,
+  ];
   if (input.rir !== null) subParts.push(`RIR ${input.rir}`);
-  if (!options.hideDate) subParts.push(options.dateLabel);
-  ctx.fillText(subParts.join("  ·  "), pad + 44, heroY + 290);
+  ctx.fillText(subParts.join(" · "), margin, y);
 
-  // Estimated 1RM Highlight Tile
-  const tileY = heroY + heroH + 32;
-  const tileH = 220;
-  roundRect(ctx, pad, tileY, W - pad * 2, tileH, 28);
-  ctx.fillStyle = "rgba(200, 240, 49, 0.12)";
-  ctx.fill();
-  ctx.strokeStyle = "rgba(200, 240, 49, 0.4)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // Optional Delta line
+  if (options.deltaLabel) {
+    y += 58;
+    ctx.font = `600 ${geo.subSize}px ${SHARE_CARD_FONTS.mono}`;
+    ctx.fillStyle = palette.accentText;
+    ctx.fillText(options.deltaLabel.toUpperCase(), margin, y);
+  }
 
-  ctx.font = `600 24px ${MONO}`;
-  ctx.fillStyle = "#c8f031";
-  ctx.fillText(options.labels.est1rm.toUpperCase(), pad + 40, tileY + 66);
+  // Optional Sparkline (12 best sets, 3px text2 stroke, 18px accent diamond on final point)
+  const spark = options.sparkline && options.sparkline.length >= 2 ? options.sparkline.slice(-12) : null;
+  if (spark && y + 72 + geo.sparklineHeight < H - geo.safeBottom) {
+    const sparkTop = y + 72;
+    const sparkH = geo.sparklineHeight;
+    const minVal = Math.min(...spark);
+    const maxVal = Math.max(...spark);
+    const span = Math.max(1, maxVal - minVal);
 
-  ctx.font = `800 94px ${MONO}`;
-  ctx.fillStyle = "#c8f031";
-  ctx.fillText(options.oneRmFormatted, pad + 40, tileY + 174);
+    // Baseline rule
+    ctx.strokeStyle = palette.rule;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(margin, sparkTop + sparkH);
+    ctx.lineTo(W - margin, sparkTop + sparkH);
+    ctx.stroke();
 
-  // Footer
-  ctx.font = `700 26px ${MONO}`;
-  ctx.fillStyle = "#c8f031";
-  ctx.fillText("REPLOG", pad, H - 76);
-  ctx.font = `500 24px ${FONT}`;
-  ctx.fillStyle = "#71717a";
-  ctx.textAlign = "right";
-  ctx.fillText(options.labels.footer, W - pad, H - 76);
+    ctx.strokeStyle = palette.text2;
+    ctx.lineWidth = geo.sparklineStroke;
+    ctx.beginPath();
+    let lastX = margin;
+    let lastY = sparkTop + sparkH / 2;
+    spark.forEach((val, idx) => {
+      const px = margin + (idx / (spark.length - 1)) * contentW;
+      const py = sparkTop + sparkH - ((val - minVal) / span) * (sparkH - 24) - 12;
+      if (idx === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+      lastX = px;
+      lastY = py;
+    });
+    ctx.stroke();
+
+    // 18px accent diamond on final PR point
+    const r = geo.prDiamondSize / 2;
+    ctx.fillStyle = palette.accent;
+    ctx.strokeStyle = palette.accentText;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(lastX, lastY - r);
+    ctx.lineTo(lastX + r, lastY);
+    ctx.lineTo(lastX, lastY + r);
+    ctx.lineTo(lastX - r, lastY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  drawFooter(ctx, W, H, margin, geo.footerSize, options.labels.footer, palette);
 
   return toPngBlob(canvas);
+}
+
+// Compact front-figure muscle silhouette for Wrapped card (Section 4.4)
+function drawWrappedSilhouette(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  topY: number,
+  heightPx: number,
+  highlightedMuscles: Set<string>,
+  palette: (typeof SHARE_CARD_PALETTES)[ShareCardTheme],
+) {
+  const scale = heightPx / 320;
+  ctx.save();
+  ctx.translate(centerX - 90 * scale, topY);
+  ctx.scale(scale, scale);
+
+  const fillFor = (id: string) => (highlightedMuscles.has(id) ? palette.ice : palette.control);
+
+  // Head + neck
+  ctx.fillStyle = palette.control;
+  ctx.beginPath();
+  ctx.arc(90, 24, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(82, 38, 16, 12);
+
+  // Chest
+  ctx.fillStyle = fillFor("chest");
+  ctx.fillRect(63, 58, 25, 32);
+  ctx.fillRect(92, 58, 25, 32);
+  // Shoulders
+  ctx.fillStyle = fillFor("shoulders");
+  ctx.beginPath();
+  ctx.ellipse(50, 68, 12, 14, 0, 0, Math.PI * 2);
+  ctx.ellipse(130, 68, 12, 14, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Arms
+  ctx.fillStyle = fillFor("biceps");
+  ctx.fillRect(40, 84, 15, 38);
+  ctx.fillRect(125, 84, 15, 38);
+  // Abs
+  ctx.fillStyle = fillFor("abs");
+  ctx.fillRect(74, 96, 32, 56);
+  // Quads
+  ctx.fillStyle = fillFor("quads");
+  ctx.fillRect(63, 162, 22, 76);
+  ctx.fillRect(95, 162, 22, 76);
+  // Calves
+  ctx.fillStyle = fillFor("calves");
+  ctx.fillRect(66, 248, 16, 64);
+  ctx.fillRect(98, 248, 16, 64);
+
+  ctx.restore();
 }
 
 export async function renderWrappedCardCanvas(
   summary: WrappedSummary,
   options: {
     aspect: ShareAspect;
+    theme?: ShareCardTheme;
     language: "ro" | "en";
     volumeFormatted: string;
     formatExercise: (id: string) => string;
@@ -193,9 +355,13 @@ export async function renderWrappedCardCanvas(
     };
   },
 ): Promise<Blob> {
-  const W = 1080;
-  const H = options.aspect === "story" ? 1920 : 1350;
-  const pad = 72;
+  await ensureFontsLoaded();
+
+  const theme: ShareCardTheme = options.theme ?? "obsidian";
+  const palette = SHARE_CARD_PALETTES[theme];
+  const geo = SHARE_CARD_GEOMETRY[options.aspect];
+  const { width: W, height: H, margin } = geo;
+  const contentW = W - margin * 2;
 
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -203,171 +369,148 @@ export async function renderWrappedCardCanvas(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas is not available");
 
-  drawObsidianBackground(ctx, W, H);
+  // Flat surface fill
+  ctx.fillStyle = palette.canvas;
+  ctx.fillRect(0, 0, W, H);
 
-  let y = options.aspect === "story" ? 150 : 88;
+  // Header
+  const headerY = margin + geo.headerSize;
+  ctx.font = `600 ${geo.headerSize}px ${SHARE_CARD_FONTS.mono}`;
+  ctx.fillStyle = palette.text;
+  drawTrackedText(ctx, "REPLOG", margin, headerY, Math.round(geo.headerSize * 0.18));
 
-  // Eyebrow + Period Title
-  ctx.font = `700 24px ${MONO}`;
-  ctx.fillStyle = "#c8f031";
-  ctx.fillText(options.labels.eyebrow.toUpperCase(), pad, y);
-  y += 66;
+  const periodLabel = (
+    options.language === "ro" ? summary.periodLabelRo : summary.periodLabelEn
+  ).toUpperCase();
+  ctx.font = `500 ${geo.headerSize}px ${SHARE_CARD_FONTS.mono}`;
+  ctx.fillStyle = palette.text3;
+  ctx.textAlign = "right";
+  ctx.fillText(periodLabel, W - margin, headerY);
+  ctx.textAlign = "left";
 
-  ctx.font = `800 64px ${FONT}`;
-  ctx.fillStyle = "#fafafa";
-  ctx.fillText(options.language === "ro" ? summary.periodLabelRo : summary.periodLabelEn, pad, y);
-  y += 44;
+  let y = geo.safeTop;
 
-  // Fun comparison pill
-  const compText = options.language === "ro" ? summary.comparisonRo : summary.comparisonEn;
-  ctx.font = `600 24px ${MONO}`;
-  const compW = Math.min(W - pad * 2, ctx.measureText(compText).width + 48);
-  roundRect(ctx, pad, y, compW, 48, 24);
-  ctx.fillStyle = "rgba(200, 240, 49, 0.14)";
-  ctx.fill();
-  ctx.strokeStyle = "rgba(200, 240, 49, 0.45)";
-  ctx.lineWidth = 1.5;
+  // Eyebrow
+  ctx.font = `500 24px ${SHARE_CARD_FONTS.mono}`;
+  ctx.fillStyle = palette.text3;
+  drawTrackedText(ctx, options.labels.eyebrow.toUpperCase(), margin, y, 2);
+
+  // Hero total volume
+  const { num: volNum, unit: volUnit } = splitNumberAndUnit(options.volumeFormatted);
+  let volFont = options.aspect === "story" ? 164 : 132;
+  ctx.font = `500 44px ${SHARE_CARD_FONTS.mono}`;
+  const volUnitW = volUnit ? ctx.measureText(volUnit).width + 20 : 0;
+  while (volFont > 80) {
+    ctx.font = `600 ${volFont}px ${SHARE_CARD_FONTS.mono}`;
+    if (ctx.measureText(volNum).width + volUnitW <= contentW) break;
+    volFont -= 12;
+  }
+  y += Math.round(volFont * 0.98);
+  ctx.font = `600 ${volFont}px ${SHARE_CARD_FONTS.mono}`;
+  ctx.fillStyle = palette.text;
+  ctx.fillText(volNum, margin, y);
+  const volNumMeasuredW = ctx.measureText(volNum).width;
+  if (volUnit) {
+    ctx.font = `500 44px ${SHARE_CARD_FONTS.mono}`;
+    ctx.fillStyle = palette.text3;
+    ctx.fillText(volUnit, margin + volNumMeasuredW + 20, y);
+  }
+
+  // 2x2 readout block divided by 1px hairline rules
+  y += 56;
+  const cellW = contentW / 2;
+  const cellH = 148;
+  ctx.strokeStyle = palette.rule;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(margin, y);
+  ctx.lineTo(W - margin, y);
+  ctx.moveTo(margin, y + cellH);
+  ctx.lineTo(W - margin, y + cellH);
+  ctx.moveTo(margin, y + cellH * 2);
+  ctx.lineTo(W - margin, y + cellH * 2);
+  ctx.moveTo(margin + cellW, y);
+  ctx.lineTo(margin + cellW, y + cellH * 2);
   ctx.stroke();
-  ctx.fillStyle = "#c8f031";
-  ctx.textBaseline = "middle";
-  ctx.fillText(compText, pad + 24, y + 25);
-  ctx.textBaseline = "alphabetic";
-  y += 84;
 
-  // 2x2 KPI Grid
-  const gap = 22;
-  const tileW = (W - pad * 2 - gap) / 2;
-  const tileH = 156;
-  const kpis = [
-    { label: options.labels.workouts, value: String(summary.totalWorkouts), accent: true },
+  const stats = [
+    { label: options.labels.workouts, value: String(summary.totalWorkouts), accent: false },
     { label: options.labels.sets, value: String(summary.totalWorkingSets), accent: false },
-    { label: options.labels.volume, value: options.volumeFormatted, accent: true },
-    { label: options.labels.streak, value: `${summary.bestWeeklyStreak} ${options.labels.weeks}`, accent: false },
+    {
+      label: options.labels.streak,
+      value: `${summary.bestWeeklyStreak} ${options.labels.weeks.toUpperCase()}`,
+      accent: true,
+    },
+    {
+      label: options.labels.bestLift,
+      value: summary.bestLift
+        ? options.formatLift(summary.bestLift.weightKg, summary.bestLift.reps)
+        : "—",
+      accent: false,
+    },
   ];
 
-  kpis.forEach((k, idx) => {
+  stats.forEach((item, idx) => {
     const col = idx % 2;
     const row = Math.floor(idx / 2);
-    const tx = pad + col * (tileW + gap);
-    const ty = y + row * (tileH + gap);
-    roundRect(ctx, tx, ty, tileW, tileH, 24);
-    ctx.fillStyle = "#141417";
-    ctx.fill();
-    ctx.strokeStyle = k.accent ? "rgba(200, 240, 49, 0.35)" : "rgba(255,255,255,0.08)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    const tx = margin + col * cellW + (col === 1 ? 32 : 0);
+    const ty = y + row * cellH;
 
-    ctx.font = `600 20px ${MONO}`;
-    ctx.fillStyle = "#a1a1aa";
-    ctx.fillText(k.label.toUpperCase(), tx + 28, ty + 48);
+    ctx.font = `500 22px ${SHARE_CARD_FONTS.mono}`;
+    ctx.fillStyle = palette.text3;
+    ctx.fillText(item.label.toUpperCase(), tx, ty + 46);
 
-    ctx.font = `800 50px ${MONO}`;
-    ctx.fillStyle = k.accent ? "#c8f031" : "#fafafa";
-    ctx.fillText(k.value, tx + 28, ty + 118);
+    ctx.font = `600 46px ${SHARE_CARD_FONTS.mono}`;
+    ctx.fillStyle = item.accent ? palette.accentText : palette.text;
+    ctx.fillText(item.value, tx, ty + 108);
   });
 
-  y += tileH * 2 + gap + 34;
+  y += cellH * 2 + 56;
 
-  // Top 3 Exercises panel
+  // Lower split: Top exercises left + 280px front heatmap silhouette right (when space permits)
+  const showSilhouette = options.aspect === "story" && summary.topMuscles.length > 0;
+  const listW = showSilhouette ? contentW - 220 : contentW;
+
   if (summary.topExercises.length > 0) {
-    const panelH = 80 + summary.topExercises.length * 64;
-    roundRect(ctx, pad, y, W - pad * 2, panelH, 24);
-    ctx.fillStyle = "#141417";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.08)";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    ctx.font = `500 22px ${SHARE_CARD_FONTS.mono}`;
+    ctx.fillStyle = palette.text3;
+    ctx.fillText(options.labels.topExercises.toUpperCase(), margin, y);
+    y += 46;
 
-    ctx.font = `700 20px ${MONO}`;
-    ctx.fillStyle = "#a1a1aa";
-    ctx.fillText(options.labels.topExercises.toUpperCase(), pad + 28, y + 46);
+    summary.topExercises.slice(0, 3).forEach((ex, i) => {
+      const exName = options.formatExercise(ex.exercise);
+      const clipped = exName.length > 26 ? `${exName.slice(0, 25)}…` : exName;
+      ctx.font = `500 26px ${SHARE_CARD_FONTS.mono}`;
+      ctx.fillStyle = palette.text3;
+      ctx.fillText(`0${i + 1}`, margin, y);
 
-    summary.topExercises.forEach((ex, i) => {
-      const rowY = y + 98 + i * 62;
-      ctx.font = `700 26px ${MONO}`;
-      ctx.fillStyle = i === 0 ? "#c8f031" : "#a1a1aa";
-      ctx.fillText(`0${i + 1}`, pad + 28, rowY);
+      ctx.font = `600 30px ${SHARE_CARD_FONTS.sans}`;
+      ctx.fillStyle = palette.text;
+      ctx.fillText(clipped, margin + 56, y);
 
-      ctx.font = `600 28px ${FONT}`;
-      ctx.fillStyle = "#fafafa";
-      const exLabel = options.formatExercise(ex.exercise);
-      const clipped = exLabel.length > 34 ? `${exLabel.slice(0, 33)}…` : exLabel;
-      ctx.fillText(clipped, pad + 82, rowY);
-
-      ctx.font = `700 24px ${MONO}`;
-      ctx.fillStyle = "#a1a1aa";
+      ctx.font = `500 24px ${SHARE_CARD_FONTS.mono}`;
+      ctx.fillStyle = palette.text2;
       ctx.textAlign = "right";
-      ctx.fillText(`${ex.sets} sets`, W - pad - 28, rowY);
+      ctx.fillText(`${ex.sets}`, margin + listW, y);
       ctx.textAlign = "left";
+      y += 58;
     });
-    y += panelH + 26;
   }
 
-  // Top Muscles + Best Lift row
-  if (summary.topMuscles.length > 0 && y + 170 < H - 100) {
-    const panelH = 152;
-    roundRect(ctx, pad, y, W - pad * 2, panelH, 24);
-    ctx.fillStyle = "#141417";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.08)";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    ctx.font = `700 20px ${MONO}`;
-    ctx.fillStyle = "#a1a1aa";
-    ctx.fillText(options.labels.topMuscles.toUpperCase(), pad + 28, y + 46);
-
-    let chipX = pad + 28;
-    for (const m of summary.topMuscles) {
-      const text = `${options.language === "ro" ? m.ro : m.en} · ${m.effectiveSets}`;
-      ctx.font = `700 24px ${MONO}`;
-      const chipW = ctx.measureText(text).width + 36;
-      if (chipX + chipW > W - pad - 20) break;
-      roundRect(ctx, chipX, y + 72, chipW, 50, 25);
-      ctx.fillStyle = "rgba(200, 240, 49, 0.14)";
-      ctx.fill();
-      ctx.fillStyle = "#c8f031";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, chipX + 18, y + 98);
-      ctx.textBaseline = "alphabetic";
-      chipX += chipW + 14;
-    }
-    y += panelH + 26;
+  if (showSilhouette) {
+    const highlighted = new Set<string>(summary.topMuscles.map((m) => m.muscle));
+    drawWrappedSilhouette(ctx, W - margin - 90, y - 220, 260, highlighted, palette);
   }
 
-  if (summary.bestLift && y + 140 < H - 100) {
-    const panelH = 136;
-    roundRect(ctx, pad, y, W - pad * 2, panelH, 24);
-    ctx.fillStyle = "rgba(200, 240, 49, 0.10)";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(200, 240, 49, 0.35)";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.font = `700 20px ${MONO}`;
-    ctx.fillStyle = "#c8f031";
-    ctx.fillText(options.labels.bestLift.toUpperCase(), pad + 28, y + 44);
-
-    ctx.font = `700 30px ${FONT}`;
-    ctx.fillStyle = "#fafafa";
-    const liftTitle = options.formatExercise(summary.bestLift.exercise);
-    ctx.fillText(liftTitle.length > 32 ? `${liftTitle.slice(0, 31)}…` : liftTitle, pad + 28, y + 96);
-
-    ctx.font = `800 34px ${MONO}`;
-    ctx.fillStyle = "#c8f031";
-    ctx.textAlign = "right";
-    ctx.fillText(options.formatLift(summary.bestLift.weightKg, summary.bestLift.reps), W - pad - 28, y + 96);
-    ctx.textAlign = "left";
-  }
-
-  // Footer
-  ctx.font = `700 26px ${MONO}`;
-  ctx.fillStyle = "#c8f031";
-  ctx.fillText("REPLOG WRAPPED", pad, H - 68);
-  ctx.font = `500 22px ${FONT}`;
-  ctx.fillStyle = "#71717a";
-  ctx.textAlign = "right";
-  ctx.fillText("100% private · client-generated", W - pad, H - 68);
+  drawFooter(
+    ctx,
+    W,
+    H,
+    margin,
+    geo.footerSize,
+    options.language === "ro" ? summary.comparisonRo : summary.comparisonEn,
+    palette,
+  );
 
   return toPngBlob(canvas);
 }

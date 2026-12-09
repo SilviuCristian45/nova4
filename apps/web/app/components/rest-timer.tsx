@@ -1,11 +1,16 @@
 "use client";
 
+// Instrument Rest Timer Bar & Settings (Section 4.3):
+// L3 float, 64px high, radius 20, occupies the mobile dock's exact position (hides mobile dock via data-rest-bar-active).
+// 2px top progress line depletes full -> empty in accent-text. Tapping digits expands a half Sheet with hero countdown + presets.
+// Last 3 seconds: 1 light haptic per second. At 0: warning haptic + audio + 600ms accent background flip (skipped on reduced motion), then dismiss.
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, BellOff, Minus, Plus, SkipForward, Timer } from "lucide-react";
 import { clampRest, DEFAULT_REST_SECONDS, formatClock, remainingSeconds, REST_PRESETS } from "@/lib/rest-timer";
 import { useLanguage } from "./language-provider";
+import { Button, Eyebrow, Segmented, Sheet, cx } from "./ui";
 
-// Per-device preferences and the running timer, so a reload keeps counting.
 const STORAGE_KEY = "replog-rest-timer";
 type Stored = { duration: number; notify: boolean; endAt: number | null };
 
@@ -23,15 +28,28 @@ function readStored(): Stored {
 }
 
 function writeStored(value: Stored) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(value)); }
-  catch (error) { console.warn("Rest timer preferences could not be saved:", error); }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+  } catch (error) {
+    console.warn("Rest timer preferences could not be saved:", error);
+  }
+}
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 async function showNotification(title: string, body: string) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-  const options = { body, tag: "rest-timer", icon: "/icons/icon-192.png", vibrate: [200, 100, 200], renotify: true } as NotificationOptions;
+  const options = {
+    body,
+    tag: "rest-timer",
+    icon: "/icons/icon-192.png",
+    vibrate: [200, 100, 200],
+    renotify: true,
+  } as NotificationOptions;
   try {
-    // Android only shows notifications through the service worker.
     const registration = await navigator.serviceWorker?.getRegistration();
     if (registration) await registration.showNotification(title, options);
     else new Notification(title, options);
@@ -51,6 +69,7 @@ export function useRestTimer() {
   const [finished, setFinished] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
   const audio = useRef<AudioContext | null>(null);
+  const lastCueSecondRef = useRef<number | null>(null);
 
   useEffect(() => {
     async function restore() {
@@ -82,48 +101,78 @@ export function useRestTimer() {
     }
   }, []);
 
-  // One timeout for the end (accurate even in a background tab) plus a ticker for the display.
   useEffect(() => {
-    if (endAt === null) return;
-    const ticker = window.setInterval(() => setNow(Date.now()), 250);
+    if (endAt === null) {
+      lastCueSecondRef.current = null;
+      return;
+    }
+    const ticker = window.setInterval(() => {
+      const currentNow = Date.now();
+      setNow(currentNow);
+      const rem = remainingSeconds(endAt, currentNow);
+      // Last 3 seconds: one light haptic per second, zero visual pulsing.
+      if (rem >= 1 && rem <= 3 && lastCueSecondRef.current !== rem) {
+        lastCueSecondRef.current = rem;
+        if (typeof navigator !== "undefined") navigator.vibrate?.(12);
+      }
+    }, 250);
+
     const done = window.setTimeout(() => {
       setEndAt(null);
-      setFinished(true);
       persist({ endAt: null });
       beep();
-      navigator.vibrate?.([200, 100, 200]);
-      if (notify) void showNotification(t("Pauza s-a terminat", "Rest is over"), t("Timpul pentru următorul set!", "Time for your next set!"));
+      if (typeof navigator !== "undefined") navigator.vibrate?.([180, 90, 180]);
+      if (notify) {
+        void showNotification(
+          t("Pauza s-a terminat", "Rest is over"),
+          t("Timpul pentru următorul set!", "Time for your next set!"),
+        );
+      }
+      // Reduced motion: skip the 600ms accent flip and dismiss immediately.
+      if (!prefersReducedMotion()) {
+        setFinished(true);
+      }
     }, Math.max(0, endAt - Date.now()));
-    return () => { clearInterval(ticker); clearTimeout(done); };
+
+    return () => {
+      clearInterval(ticker);
+      clearTimeout(done);
+    };
   }, [endAt, notify, persist, beep, t]);
 
+  // 600ms end flip, then dismiss cleanly returning the mobile dock (Section 4.3).
   useEffect(() => {
     if (!finished) return;
-    const hide = window.setTimeout(() => setFinished(false), 6000);
+    const hide = window.setTimeout(() => setFinished(false), 600);
     return () => clearTimeout(hide);
   }, [finished]);
 
-  // Called from the "add set" click, so it also unlocks audio playback on mobile browsers.
   const start = useCallback(() => {
     try {
       audio.current ??= new AudioContext();
       void audio.current.resume();
-    } catch { /* No audio; vibration and notification still work. */ }
+    } catch {
+      // No audio; vibration and notification still work.
+    }
     const next = Date.now() + duration * 1000;
+    lastCueSecondRef.current = null;
     setNow(Date.now());
     setFinished(false);
     setEndAt(next);
     persist({ endAt: next });
   }, [duration, persist]);
 
-  const adjust = useCallback((seconds: number) => {
-    setEndAt((current) => {
-      if (current === null) return current;
-      const next = Math.max(Date.now() + 1000, current + seconds * 1000);
-      persist({ endAt: next });
-      return next;
-    });
-  }, [persist]);
+  const adjust = useCallback(
+    (seconds: number) => {
+      setEndAt((current) => {
+        if (current === null) return current;
+        const next = Math.max(Date.now() + 1000, current + seconds * 1000);
+        persist({ endAt: next });
+        return next;
+      });
+    },
+    [persist],
+  );
 
   const skip = useCallback(() => {
     setEndAt(null);
@@ -131,134 +180,248 @@ export function useRestTimer() {
     persist({ endAt: null });
   }, [persist]);
 
-  const chooseDuration = useCallback((seconds: number) => {
-    const value = clampRest(seconds);
-    setDuration(value);
-    persist({ duration: value });
-  }, [persist]);
+  const chooseDuration = useCallback(
+    (seconds: number) => {
+      const value = clampRest(seconds);
+      setDuration(value);
+      persist({ duration: value });
+    },
+    [persist],
+  );
 
   const toggleNotify = useCallback(async () => {
-    if (notify) { setNotify(false); persist({ notify: false }); return; }
-    if (typeof Notification === "undefined") { setPermission("unsupported"); return; }
-    const result = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+    if (notify) {
+      setNotify(false);
+      persist({ notify: false });
+      return;
+    }
+    if (typeof Notification === "undefined") {
+      setPermission("unsupported");
+      return;
+    }
+    const result =
+      Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
     setPermission(result);
-    if (result === "granted") { setNotify(true); persist({ notify: true }); }
+    if (result === "granted") {
+      setNotify(true);
+      persist({ notify: true });
+    }
   }, [notify, persist]);
 
   return {
-    duration, notify, permission, finished,
+    duration,
+    notify,
+    permission,
+    finished,
     running: endAt !== null,
     remaining: endAt === null ? 0 : remainingSeconds(endAt, now),
-    start, adjust, skip, chooseDuration, toggleNotify,
+    start,
+    adjust,
+    skip,
+    chooseDuration,
+    toggleNotify,
   };
 }
 
-// Inline settings next to the set form: rest length and notifications.
 export function RestTimerSettings({ timer }: { timer: RestTimer }) {
   const { t } = useLanguage();
   return (
-    <div className="flex flex-col gap-2 border-t border-card-border pt-3.5">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="mr-1 flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.07em] text-muted">
-          <Timer className="size-3.5" />{t("Pauză", "Rest")}
+    <div className="flex flex-col gap-2.5 border-t border-line pt-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="type-micro inline-flex items-center gap-1.5 text-text-3">
+          <Timer className="size-3.5" strokeWidth={1.75} />
+          {t("PAUZĂ AUTOMATĂ", "AUTO REST")}
         </span>
-        {REST_PRESETS.map((seconds) => (
-          <button key={seconds} type="button" onClick={() => timer.chooseDuration(seconds)} aria-pressed={timer.duration === seconds}
-            className={`h-8 rounded-sm border px-2.5 font-mono text-[12px] font-semibold tabular-nums transition-colors ${timer.duration === seconds
-              ? "border-transparent bg-lime text-on-solid"
-              : "border-card-border bg-inner text-soft hover:border-card-border-strong hover:text-foreground"}`}>
-            {formatClock(seconds)}
-          </button>
-        ))}
-        <button type="button" onClick={() => void timer.toggleNotify()} aria-pressed={timer.notify}
-          aria-label={timer.notify ? t("Oprește notificările", "Turn off notifications") : t("Pornește notificările", "Turn on notifications")}
-          className={`flex h-8 items-center gap-1.5 rounded-sm border px-2.5 text-[12px] font-semibold transition-colors ${timer.notify
-            ? "border-lime-border bg-lime-soft text-lime-text"
-            : "border-card-border bg-inner text-soft hover:border-card-border-strong hover:text-foreground"}`}>
-          {timer.notify ? <Bell className="size-3.5" /> : <BellOff className="size-3.5" />}
-          {t("Notificare", "Notify")}
-        </button>
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={timer.notify ? Bell : BellOff}
+          aria-pressed={timer.notify}
+          onClick={() => void timer.toggleNotify()}
+        >
+          {timer.notify ? t("Notificări ON", "Notify ON") : t("Notificări", "Notify")}
+        </Button>
       </div>
+      <Segmented
+        size="sm"
+        scroll
+        label={t("Durată pauză", "Rest duration")}
+        value={String(timer.duration)}
+        onChange={(val) => timer.chooseDuration(Number(val))}
+        options={REST_PRESETS.map((sec) => ({ value: String(sec), label: formatClock(sec) }))}
+      />
       {timer.permission === "denied" && (
-        <p className="text-xs font-semibold text-red-text">{t("Notificările sunt blocate din setările browserului.", "Notifications are blocked in your browser settings.")}</p>
+        <p className="type-body-s text-red">
+          {t("Notificările sunt blocate din setările browserului.", "Notifications are blocked in your browser settings.")}
+        </p>
       )}
       {timer.permission === "unsupported" && (
-        <p className="text-xs text-muted">{t("Browserul nu suportă notificări. Pe iPhone, adaugă aplicația pe ecranul principal.", "This browser does not support notifications. On iPhone, add the app to your home screen.")}</p>
+        <p className="type-body-s text-text-3">
+          {t(
+            "Browserul nu suportă notificări. Pe iPhone, adaugă aplicația pe ecranul principal.",
+            "This browser does not support notifications. On iPhone, add the app to your home screen.",
+          )}
+        </p>
       )}
     </div>
   );
 }
 
-// Floating countdown dock positioned cleanly above the mobile tab bar and aligned on desktop.
-export function RestTimerBar({ timer }: { timer: RestTimer }) {
+// Section 4.3: L3 float, 64px, radius 20, replaces mobile dock in exact position.
+export function RestTimerBar({
+  timer,
+  nextLabel,
+}: {
+  timer: RestTimer;
+  nextLabel?: string | null;
+}) {
   const { t } = useLanguage();
-  if (!timer.running && !timer.finished) return null;
-  const progress = timer.running ? 1 - timer.remaining / Math.max(timer.duration, timer.remaining) : 1;
+  const [expanded, setExpanded] = useState(false);
+  const visible = timer.running || timer.finished;
+
+  // Hide mobile dock while the Rest Timer Bar occupies the dock slot.
+  useEffect(() => {
+    if (!visible) return;
+    document.documentElement.dataset.restBarActive = "true";
+    return () => {
+      delete document.documentElement.dataset.restBarActive;
+    };
+  }, [visible]);
+
+  if (!visible) return null;
+
+  // 2px top progress line depletes from full (100%) to empty (0%).
+  const remainingFraction = timer.running
+    ? Math.max(0, Math.min(1, timer.remaining / Math.max(1, Math.max(timer.duration, timer.remaining))))
+    : 0;
+
   return (
-    <div
-      role="timer"
-      aria-live="polite"
-      className="pointer-events-none fixed inset-x-3 bottom-[76px] z-50 lg:inset-x-6 lg:bottom-5 lg:left-[calc(244px+24px)]"
-      style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
-    >
-      <div className="surface-card pointer-events-auto mx-auto max-w-xl overflow-hidden rounded-lg border border-card-border-strong bg-nav-glass backdrop-blur-xl">
-        <div className="h-1 bg-inner">
-          <div className="h-full bg-lime transition-[width] duration-300" style={{ width: `${progress * 100}%` }} />
-        </div>
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
+    <>
+      <div
+        role="timer"
+        aria-live="polite"
+        className="no-print dock-offset fixed inset-x-3 z-50 mx-auto max-w-xl lg:bottom-5 lg:left-64 lg:right-6"
+      >
+        <div
+          className={cx(
+            "relative flex h-16 items-center justify-between gap-2 overflow-hidden rounded-xl border px-3 shadow-float transition-colors dur-base",
+            timer.finished
+              ? "border-accent bg-accent text-accent-ink"
+              : "border-line-strong bg-float text-text",
+          )}
+        >
+          {/* 2px depleting top progress line */}
+          {timer.running && (
+            <div aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-well">
+              <div
+                className="h-full bg-accent-text transition-[width] dur-base"
+                style={{ width: `${remainingFraction * 100}%` }}
+              />
+            </div>
+          )}
+
           {timer.running ? (
             <>
-              <div className="flex flex-col">
-                <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-muted">
-                  {t("Pauză", "Rest timer")}
-                </span>
-                <span className="font-mono text-[28px] font-bold leading-tight tracking-[-0.03em] tabular-nums">
-                  {formatClock(timer.remaining)}
+              {/* Left: tappable MM:SS countdown in accent-text */}
+              <button
+                type="button"
+                onClick={() => setExpanded(true)}
+                aria-label={t("Deschide cronometrul de pauză", "Expand rest timer")}
+                className="flex min-h-12 shrink-0 items-center px-1.5 text-left"
+              >
+                <span className="rest-digits text-accent-text">{formatClock(timer.remaining)}</span>
+              </button>
+
+              {/* Centre: micro next exercise */}
+              <div className="hidden min-w-0 flex-1 flex-col sm:flex">
+                <span className="type-micro truncate text-text-3">
+                  {nextLabel ? `${t("URMEAZĂ", "NEXT")} · ${nextLabel}` : t("PAUZĂ", "REST")}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5">
+
+              {/* Right: -15, +15, Skip (>= 48px targets) */}
+              <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
                   onClick={() => timer.adjust(-15)}
                   aria-label={t("Scade 15 secunde", "Subtract 15 seconds")}
-                  className="flex h-9 items-center gap-1 rounded-md border border-card-border bg-control px-2.5 font-mono text-[12.5px] font-semibold tabular-nums transition-colors hover:bg-inner"
+                  className="type-readout-s inline-flex min-h-12 min-w-12 items-center justify-center gap-0.5 rounded-md px-2 text-text-2 transition-colors dur-fast hover:bg-control hover:text-text active:bg-control-hi"
                 >
-                  <Minus className="size-3.5" />15
+                  <Minus className="size-3.5" strokeWidth={1.75} />
+                  <span>15</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => timer.adjust(15)}
                   aria-label={t("Adaugă 15 secunde", "Add 15 seconds")}
-                  className="flex h-9 items-center gap-1 rounded-md border border-card-border bg-control px-2.5 font-mono text-[12.5px] font-semibold tabular-nums transition-colors hover:bg-inner"
+                  className="type-readout-s inline-flex min-h-12 min-w-12 items-center justify-center gap-0.5 rounded-md px-2 text-text-2 transition-colors dur-fast hover:bg-control hover:text-text active:bg-control-hi"
                 >
-                  <Plus className="size-3.5" />15
+                  <Plus className="size-3.5" strokeWidth={1.75} />
+                  <span>15</span>
                 </button>
                 <button
                   type="button"
                   onClick={timer.skip}
                   aria-label={t("Sari peste pauză", "Skip rest")}
-                  className="flex h-9 items-center gap-1.5 rounded-md bg-lime px-3.5 text-[13px] font-semibold text-on-solid transition-colors hover:bg-lime-hover"
+                  className="btn-text-md inline-flex min-h-12 items-center justify-center gap-1.5 rounded-md border border-line-strong bg-control px-3 text-text transition-colors dur-fast hover:bg-control-hi active:translate-y-px"
                 >
-                  <SkipForward className="size-3.5" />{t("Gata", "Skip")}
+                  <SkipForward className="size-4" strokeWidth={1.75} />
+                  <span>{t("Gata", "Skip")}</span>
                 </button>
               </div>
             </>
           ) : (
-            <>
-              <span className="text-[15px] font-bold text-lime-text">
-                {t("Pauza s-a terminat. Următorul set!", "Rest is over. Next set!")}
+            <div className="flex w-full items-center justify-between px-2">
+              <span className="type-heading text-accent-ink">
+                {t("PAUZA S-A TERMINAT", "REST COMPLETE")}
               </span>
-              <button
-                type="button"
-                onClick={timer.skip}
-                className="h-9 rounded-md border border-card-border bg-control px-4 text-[13px] font-semibold transition-colors hover:bg-inner"
-              >
-                OK
-              </button>
-            </>
+              <span className="type-micro text-accent-ink">00:00</span>
+            </div>
           )}
         </div>
       </div>
-    </div>
+
+      {/* Expandable half Sheet with hero countdown + presets */}
+      <Sheet
+        open={expanded && timer.running}
+        onClose={() => setExpanded(false)}
+        title={t("Cronometru pauză", "Rest timer")}
+        size="half"
+        footer={
+          <Button
+            variant="secondary"
+            size="lg"
+            block
+            icon={SkipForward}
+            onClick={() => {
+              setExpanded(false);
+              timer.skip();
+            }}
+          >
+            {t("Sari peste pauză", "Skip rest")}
+          </Button>
+        }
+      >
+        <div className="flex flex-col items-center gap-6">
+          <span className="type-hero text-accent-text">{formatClock(timer.remaining)}</span>
+          {nextLabel && (
+            <Eyebrow>
+              {t("URMEAZĂ", "NEXT")} · {nextLabel}
+            </Eyebrow>
+          )}
+          <div className="flex items-center gap-3">
+            <Button variant="secondary" size="lg" onClick={() => timer.adjust(-15)}>
+              −15s
+            </Button>
+            <Button variant="secondary" size="lg" onClick={() => timer.adjust(15)}>
+              +15s
+            </Button>
+          </div>
+          <div className="w-full">
+            <RestTimerSettings timer={timer} />
+          </div>
+        </div>
+      </Sheet>
+    </>
   );
 }

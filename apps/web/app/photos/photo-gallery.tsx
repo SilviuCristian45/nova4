@@ -1,43 +1,90 @@
 "use client";
 
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+// Instrument Progress Photos Gallery & Before/After Slider (Section 4.5):
+// Month-grouped 3-col mobile / 5-col desktop 3:4 grid (6px radius, 4px gaps), flat bottom bar (no blur),
+// compare mode with numbered 1/2 accent markers, and calibrated Before/After slider with 2px white line,
+// 28x56 light grip, 50% detent, and full keyboard a11y (1%, Shift 10%, Home/End).
+
+import {
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { useRouter } from "next/navigation";
-import { Camera, ExternalLink, GitCompare, Trash2, X } from "lucide-react";
+import { Camera, ChevronLeft, ChevronRight, ExternalLink, GitCompare, Trash2 } from "lucide-react";
 import { clientApi } from "@/lib/api/client";
 import { localDate } from "@/lib/daily-metrics";
 import {
-  PHOTO_MAX_BYTES, PHOTO_MAX_PER_USER, PHOTO_NOTE_MAX, fitWithin, type PhotoPose, type PhotoRow,
+  PHOTO_MAX_BYTES,
+  PHOTO_MAX_PER_USER,
+  PHOTO_NOTE_MAX,
+  fitWithin,
+  type PhotoPose,
+  type PhotoRow,
 } from "@/lib/photos";
 import { useLanguage } from "@/app/components/language-provider";
 import { useUnits } from "@/app/components/units-provider";
-import { Button, Card, Empty, Field, IconButton, Input, Message, Segmented } from "@/app/components/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  Empty,
+  Eyebrow,
+  Field,
+  Input,
+  Message,
+  Readout,
+  Segmented,
+  Sheet,
+  buttonClass,
+  cx,
+} from "@/app/components/ui";
 
 export type GalleryPhoto = PhotoRow & { url: string; weight_kg?: number | null };
 
-function BeforeAfterSlider({
-  before,
-  after,
+export function BeforeAfterSlider({
+  beforeUrl,
+  afterUrl,
   beforeLabel,
   afterLabel,
   beforeWeight,
   afterWeight,
+  daysDelta,
+  weightDelta,
+  poseText,
 }: {
-  before: GalleryPhoto;
-  after: GalleryPhoto;
+  beforeUrl: string;
+  afterUrl: string;
   beforeLabel: string;
   afterLabel: string;
-  beforeWeight: string | null;
-  afterWeight: string | null;
+  beforeWeight?: string | null;
+  afterWeight?: string | null;
+  daysDelta?: number | null;
+  weightDelta?: string | null;
+  poseText?: string | null;
 }) {
   const { t } = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
+  const lastSideRef = useRef<"left" | "right" | "center">("center");
   const [split, setSplit] = useState(50);
+
+  function updateSplit(next: number) {
+    const clamped = Math.min(100, Math.max(0, next));
+    // Tactile detent when crossing 50%
+    const side = clamped < 49 ? "left" : clamped > 51 ? "right" : "center";
+    if (side === "center" && lastSideRef.current !== "center") {
+      if (typeof navigator !== "undefined") navigator.vibrate?.(8);
+    }
+    lastSideRef.current = side;
+    setSplit(clamped);
+  }
 
   function updateFromClientX(clientX: number) {
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return;
     const pct = ((clientX - rect.left) / rect.width) * 100;
-    setSplit(Math.min(100, Math.max(0, pct)));
+    updateSplit(pct);
   }
 
   function onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
@@ -51,79 +98,117 @@ function BeforeAfterSlider({
   }
 
   function onKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    const step = e.shiftKey ? 10 : 1;
     if (e.key === "ArrowLeft") {
       e.preventDefault();
-      setSplit((s) => Math.max(0, s - 2));
+      updateSplit(split - step);
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      setSplit((s) => Math.min(100, s + 2));
+      updateSplit(split + step);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      updateSplit(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      updateSplit(100);
     }
   }
 
+  const beforeChip = [t("ÎNAINTE", "BEFORE"), beforeLabel, beforeWeight].filter(Boolean).join(" · ");
+  const afterChip = [t("DUPĂ", "AFTER"), afterLabel, afterWeight].filter(Boolean).join(" · ");
+
   return (
-    <div
-      ref={containerRef}
-      role="slider"
-      tabIndex={0}
-      aria-label={t("Glisor comparare înainte și după", "Before and after comparison slider")}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(split)}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onKeyDown={onKeyDown}
-      className="relative mx-auto aspect-[3/4] max-h-[72dvh] w-full max-w-lg cursor-ew-resize select-none overflow-hidden rounded-lg bg-inner touch-none focus-visible:outline-2 focus-visible:outline-lime"
-    >
-      {/* After image (full background) */}
-      {/* eslint-disable-next-line @next/next/no-img-element -- authenticated private Storage URL */}
-      <img
-        src={after.url}
-        alt={afterLabel}
-        draggable={false}
-        className="pointer-events-none absolute inset-0 size-full object-cover"
-      />
-      {/* Before image (clipped left side) */}
+    <div className="flex flex-col gap-4">
       <div
-        className="pointer-events-none absolute inset-0"
-        style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
+        ref={containerRef}
+        role="slider"
+        tabIndex={0}
+        aria-label={t("Glisor comparare înainte și după", "Before and after comparison slider")}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(split)}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onKeyDown={onKeyDown}
+        className="relative mx-auto aspect-3/4 max-h-[76dvh] w-full max-w-lg cursor-ew-resize select-none overflow-hidden rounded-lg border border-line bg-well shadow-well touch-none"
       >
+        {/* After image (full background) */}
         {/* eslint-disable-next-line @next/next/no-img-element -- authenticated private Storage URL */}
         <img
-          src={before.url}
-          alt={beforeLabel}
+          src={afterUrl}
+          alt={afterLabel}
           draggable={false}
-          className="size-full object-cover"
+          className="pointer-events-none absolute inset-0 size-full object-cover"
         />
-      </div>
 
-      {/* Overlay date + weight badges */}
-      <div className="pointer-events-none absolute top-3 left-3 flex flex-col gap-0.5 rounded-md bg-black/70 px-2.5 py-1.5 text-left backdrop-blur-xs">
-        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-white/70">
-          {t("Înainte", "Before")}
+        {/* Before image (clipped left side) */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- authenticated private Storage URL */}
+          <img
+            src={beforeUrl}
+            alt={beforeLabel}
+            draggable={false}
+            className="size-full object-cover"
+          />
+        </div>
+
+        {/* Flat corner overlays (zero blur) */}
+        <span className="pointer-events-none absolute top-3 left-3 max-w-[46%] truncate rounded-xs bg-scrim px-2 py-1 type-micro-s text-white">
+          {beforeChip}
         </span>
-        <span className="text-xs font-semibold text-white">{beforeLabel}</span>
-        {beforeWeight && <span className="font-mono text-xs font-bold text-lime tabular-nums">{beforeWeight}</span>}
-      </div>
-
-      <div className="pointer-events-none absolute top-3 right-3 flex flex-col items-end gap-0.5 rounded-md bg-black/70 px-2.5 py-1.5 text-right backdrop-blur-xs">
-        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-white/70">
-          {t("După", "After")}
+        <span className="pointer-events-none absolute top-3 right-3 max-w-[46%] truncate rounded-xs bg-scrim px-2 py-1 type-micro-s text-white">
+          {afterChip}
         </span>
-        <span className="text-xs font-semibold text-white">{afterLabel}</span>
-        {afterWeight && <span className="font-mono text-xs font-bold text-lime tabular-nums">{afterWeight}</span>}
+
+        {/* 2px white vertical divider line */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 w-0.5 bg-white"
+          style={{ left: `${split}%`, transform: "translateX(-50%)" }}
+        />
+
+        {/* 28x56 light grip (stays light in both themes because it sits on photos) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 flex h-14 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-ctrl-sm bg-white text-black shadow-float"
+          style={{ left: `${split}%` }}
+        >
+          <ChevronLeft className="size-3 -mr-0.5" strokeWidth={2.25} />
+          <ChevronRight className="size-3 -ml-0.5" strokeWidth={2.25} />
+        </div>
       </div>
 
-      {/* Acid-lime divider line & handle */}
-      <div
-        className="pointer-events-none absolute inset-y-0 w-0.5 bg-lime shadow-[0_0_12px_rgba(200,240,49,0.75)]"
-        style={{ left: `${split}%`, transform: "translateX(-50%)" }}
-      />
-      <div
-        className="pointer-events-none absolute top-1/2 flex size-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-lime font-mono text-sm font-bold text-on-solid shadow-lg"
-        style={{ left: `${split}%` }}
-      >
-        ‹ ›
-      </div>
+      {/* Summary strip beneath the well (L2 well divided by rules) */}
+      {(daysDelta != null || weightDelta || poseText) && (
+        <Card variant="well" pad="none" className="mx-auto w-full max-w-lg">
+          <div className="grid grid-cols-3 divide-x divide-line">
+            <div className="p-3">
+              <Readout
+                label={t("Δ ZILE", "Δ DAYS")}
+                value={daysDelta ?? "—"}
+                size="m"
+              />
+            </div>
+            <div className="p-3">
+              <Readout
+                label={t("Δ GREUTATE", "Δ WEIGHT")}
+                value={weightDelta ?? "—"}
+                size="m"
+              />
+            </div>
+            <div className="p-3">
+              <Readout
+                label={t("POZIȚIE", "POSE")}
+                value={(poseText ?? "—").toUpperCase()}
+                size="s"
+              />
+            </div>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }
@@ -143,13 +228,15 @@ async function toJpeg(file: File): Promise<Blob> {
   throw new Error("too-large");
 }
 
-const daysBetween = (a: string, b: string) => Math.round(Math.abs(Date.parse(b) - Date.parse(a)) / 86_400_000);
+const daysBetween = (a: string, b: string) =>
+  Math.round(Math.abs(Date.parse(b) - Date.parse(a)) / 86_400_000);
 
 export default function PhotoGallery({ photos }: { photos: GalleryPhoto[] }) {
   const { t, locale } = useLanguage();
   const { format, toUnit, unit } = useUnits();
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
+
   const [adding, setAdding] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [date, setDate] = useState("");
@@ -160,16 +247,35 @@ export default function PhotoGallery({ photos }: { photos: GalleryPhoto[] }) {
   const [filter, setFilter] = useState<PhotoPose | "all">("all");
   const [viewing, setViewing] = useState<GalleryPhoto | null>(null);
   const [comparing, setComparing] = useState(false);
+  const [compareSheetOpen, setCompareSheetOpen] = useState(false);
   const [compareMode, setCompareMode] = useState<"slider" | "side">("slider");
   const [picked, setPicked] = useState<string[]>([]);
 
   const poseLabel: Record<PhotoPose, string> = {
-    front: t("Față", "Front"), side: t("Profil", "Side"), back: t("Spate", "Back"), other: t("Altele", "Other"),
+    front: t("Față", "Front"),
+    side: t("Profil", "Side"),
+    back: t("Spate", "Back"),
+    other: t("Altele", "Other"),
   };
-  const formatDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" });
+
+  const formatShortDate = (iso: string) =>
+    new Date(`${iso}T00:00:00`).toLocaleDateString(locale, { day: "2-digit", month: "short" });
+  const formatFullDate = (iso: string) =>
+    new Date(`${iso}T00:00:00`).toLocaleDateString(locale, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  const formatMonthKey = (iso: string) => iso.slice(0, 7);
+  const formatMonthHeader = (monthKey: string) =>
+    new Date(`${monthKey}-01T00:00:00`).toLocaleDateString(locale, { month: "long", year: "numeric" });
+
   const shown = photos.filter((photo) => filter === "all" || photo.pose === filter);
-  const groups = [...new Set(shown.map((photo) => photo.taken_on))];
-  const chosen = picked.map((id) => photos.find((photo) => photo.id === id)).filter((photo): photo is GalleryPhoto => !!photo)
+  const months = [...new Set(shown.map((photo) => formatMonthKey(photo.taken_on)))];
+
+  const chosen = picked
+    .map((id) => photos.find((photo) => photo.id === id))
+    .filter((photo): photo is GalleryPhoto => Boolean(photo))
     .sort((a, b) => a.taken_on.localeCompare(b.taken_on));
 
   function openForm() {
@@ -184,10 +290,13 @@ export default function PhotoGallery({ photos }: { photos: GalleryPhoto[] }) {
     setError(null);
     try {
       const blob = await toJpeg(file);
-      const { id, uploadUrl } = await clientApi<{ id: string; path: string; uploadUrl: string }>("/photos/upload-url", {
-        method: "POST",
-        body: { sizeBytes: blob.size },
-      });
+      const { id, uploadUrl } = await clientApi<{ id: string; path: string; uploadUrl: string }>(
+        "/photos/upload-url",
+        {
+          method: "POST",
+          body: { sizeBytes: blob.size },
+        },
+      );
 
       const putRes = await fetch(uploadUrl, {
         method: "PUT",
@@ -229,7 +338,6 @@ export default function PhotoGallery({ photos }: { photos: GalleryPhoto[] }) {
   }
 
   async function remove(photo: GalleryPhoto) {
-    if (!window.confirm(t("Ștergi poza? Nu se poate anula (o copie din backup-ul Drive rămâne până ștergi contul sau datele).", "Delete this photo? This cannot be undone (a copy in the Drive backup stays until you delete your account or data)."))) return;
     setBusy(true);
     try {
       await clientApi(`/photos/${encodeURIComponent(photo.id)}`, { method: "DELETE" });
@@ -243,171 +351,343 @@ export default function PhotoGallery({ photos }: { photos: GalleryPhoto[] }) {
     }
   }
 
-  function select(photo: GalleryPhoto) {
-    if (!comparing) return setViewing(photo);
-    setPicked((current) => current.includes(photo.id) ? current.filter((id) => id !== photo.id) : [...current.slice(-1), photo.id]);
+  function handleThumbClick(photo: GalleryPhoto) {
+    if (!comparing) {
+      setViewing(photo);
+      return;
+    }
+    setPicked((current) =>
+      current.includes(photo.id)
+        ? current.filter((id) => id !== photo.id)
+        : [...current.slice(-1), photo.id],
+    );
   }
 
+  const compareWeightDelta =
+    chosen.length === 2 && chosen[0].weight_kg != null && chosen[1].weight_kg != null
+      ? (() => {
+          const d = toUnit(chosen[1].weight_kg - chosen[0].weight_kg);
+          return `${d > 0 ? "+" : ""}${d.toFixed(1)} ${unit.toUpperCase()}`;
+        })()
+      : null;
+
   return (
-    <>
-      <Card>
-        {!adding ? (
-          <div className="flex flex-wrap gap-2">
-            <Button icon={Camera} onClick={openForm} className="grow">{t("Adaugă poză", "Add photo")}</Button>
-            {photos.length >= 2 && (
-              <Button variant="secondary" icon={GitCompare} className="grow"
-                onClick={() => { setComparing((value) => !value); setPicked([]); }}>
-                {comparing ? t("Gata", "Done") : t("Compară", "Compare")}
-              </Button>
-            )}
-          </div>
+    <div className="flex flex-col gap-6">
+      {/* Controls bar: Pose filter Segmented sm + Compare + Add photo */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {photos.length > 0 ? (
+          <Segmented
+            size="sm"
+            scroll
+            label={t("Filtru poziție", "Pose filter")}
+            value={filter}
+            onChange={(val) => setFilter(val as PhotoPose | "all")}
+            options={[
+              { value: "all", label: t("Toate", "All") },
+              ...(["front", "side", "back"] as const).map((value) => ({ value, label: poseLabel[value] })),
+            ]}
+          />
         ) : (
-          <div className="flex flex-col gap-3.5">
-            <input ref={fileInput} type="file" accept="image/*" hidden onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
-            <Button variant="secondary" icon={Camera} onClick={() => fileInput.current?.click()}>
-              {file ? file.name : t("Alege o poză", "Choose a photo")}
-            </Button>
-            <Segmented inCard label={t("Poziție", "Pose")} value={pose} onChange={setPose}
-              options={(Object.keys(poseLabel) as PhotoPose[]).map((value) => ({ value, label: poseLabel[value] }))} />
-            <Field label={t("Data", "Date")} htmlFor="photo-date">
-              <Input id="photo-date" type="date" value={date} max={localDate()} onChange={(event) => setDate(event.target.value)} />
-            </Field>
-            <Field label={t("Notiță (opțional)", "Note (optional)")} htmlFor="photo-note">
-              <Input id="photo-note" value={note} maxLength={PHOTO_NOTE_MAX} onChange={(event) => setNote(event.target.value)} />
-            </Field>
-            <div className="flex gap-2">
-              <Button variant="secondary" disabled={busy} onClick={() => { setAdding(false); setFile(null); }}>{t("Anulează", "Cancel")}</Button>
-              <Button className="grow" busy={busy} disabled={!file || !date} onClick={save}>{t("Salvează", "Save")}</Button>
-            </div>
-          </div>
+          <div />
         )}
-        {error && <Message>{error}</Message>}
-        {comparing && <Message tone="ice">{t("Alege două poze de comparat.", "Pick two photos to compare.")}</Message>}
-      </Card>
 
-      {photos.length > 0 && (
-        <Segmented label={t("Filtru poziție", "Pose filter")} value={filter} onChange={setFilter}
-          options={[{ value: "all" as const, label: t("Toate", "All") }, ...(["front", "side", "back"] as const).map((value) => ({ value, label: poseLabel[value] }))]} />
-      )}
+        <div className="flex flex-wrap items-center gap-2">
+          {photos.length >= 2 && (
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={GitCompare}
+              onClick={() => {
+                setComparing((v) => !v);
+                setPicked([]);
+                setCompareSheetOpen(false);
+              }}
+            >
+              {comparing ? t("Anulează", "Cancel") : t("Compară", "Compare")}
+            </Button>
+          )}
+          <Button variant={comparing ? "secondary" : "primary"} size="sm" icon={Camera} onClick={openForm}>
+            {t("Adaugă poză", "Add photo")}
+          </Button>
+        </div>
+      </div>
 
-      {photos.length === 0 ? (
-        <Empty icon={Camera}>{t("Nu ai nicio poză de progres încă.", "You have no progress photos yet.")}</Empty>
-      ) : groups.map((day) => (
-        <section key={day} className="flex flex-col gap-2">
-          <h2 className="px-1 text-[15px] font-semibold">{formatDate(day)}</h2>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            {shown.filter((photo) => photo.taken_on === day).map((photo) => (
-              <button key={photo.id} type="button" onClick={() => select(photo)} aria-pressed={comparing ? picked.includes(photo.id) : undefined}
-                className={`relative aspect-[3/4] overflow-hidden rounded-md bg-inner ${picked.includes(photo.id) ? "ring-2 ring-lime" : ""}`}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- signed Storage URL, already resized on upload */}
-                <img src={photo.url} alt={`${poseLabel[photo.pose]} · ${formatDate(photo.taken_on)}`} loading="lazy" className="size-full object-cover" />
-                <span className="absolute bottom-1.5 left-1.5 rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white">{poseLabel[photo.pose]}</span>
-                {photo.weight_kg != null && (
-                  <span className="absolute bottom-1.5 right-1.5 rounded-full bg-black/60 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-lime tabular-nums">
-                    {format(photo.weight_kg)}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-        </section>
-      ))}
+      {error && <Message tone="red">{error}</Message>}
 
-      {(viewing || (comparing && chosen.length === 2)) && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex flex-col gap-3 overflow-y-auto bg-black/90 p-4">
-          <div className="flex justify-end">
-            <IconButton icon={X} label={t("Închide", "Close")} onClick={() => { setViewing(null); setPicked([]); }} />
-          </div>
-          {viewing ? (
-            <div className="mx-auto flex w-full max-w-xl flex-col gap-3">
-              {/* eslint-disable-next-line @next/next/no-img-element -- signed Storage URL */}
-              <img src={viewing.url} alt={poseLabel[viewing.pose]} className="max-h-[75dvh] w-full rounded-md object-contain" />
-              <p className="text-sm text-white">
-                {formatDate(viewing.taken_on)} · {poseLabel[viewing.pose]}
-                {viewing.weight_kg != null ? ` · ${format(viewing.weight_kg)}` : ""}
-                {viewing.note ? ` · ${viewing.note}` : ""}
-              </p>
-              <div className="flex gap-2">
-                <a href={viewing.url} target="_blank" rel="noreferrer" className="inline-flex min-h-10 grow items-center justify-center gap-2 rounded-full bg-control px-4 text-sm font-semibold">
-                  <ExternalLink className="size-[18px]" />{t("Deschide", "Open")}
-                </a>
-                <Button small variant="danger" icon={Trash2} busy={busy} onClick={() => remove(viewing)}>{t("Șterge", "Delete")}</Button>
-              </div>
-            </div>
-          ) : (() => {
-            const before = chosen[0];
-            const after = chosen[1];
-            const days = daysBetween(before.taken_on, after.taken_on);
-            const delta =
-              before.weight_kg != null && after.weight_kg != null
-                ? Math.round((toUnit(after.weight_kg) - toUnit(before.weight_kg)) * 10) / 10
-                : null;
-            return (
-              <div className="mx-auto flex w-full max-w-4xl flex-col gap-3.5">
-                <div className="mx-auto w-full max-w-xs">
-                  <Segmented
-                    label={t("Mod comparare", "Comparison mode")}
-                    value={compareMode}
-                    onChange={setCompareMode}
-                    options={[
-                      { value: "slider" as const, label: t("Glisor", "Slider") },
-                      { value: "side" as const, label: t("Alăturat", "Side by side") },
-                    ]}
-                  />
-                </div>
-
-                {compareMode === "slider" ? (
-                  <BeforeAfterSlider
-                    before={before}
-                    after={after}
-                    beforeLabel={formatDate(before.taken_on)}
-                    afterLabel={formatDate(after.taken_on)}
-                    beforeWeight={before.weight_kg != null ? format(before.weight_kg) : null}
-                    afterWeight={after.weight_kg != null ? format(after.weight_kg) : null}
-                  />
-                ) : (
-                  <div className="grid grid-cols-2 gap-2">
-                    {chosen.map((photo, idx) => (
-                      <figure key={photo.id} className="relative flex flex-col gap-1.5">
-                        {/* eslint-disable-next-line @next/next/no-img-element -- signed Storage URL */}
-                        <img src={photo.url} alt={poseLabel[photo.pose]} className="aspect-[3/4] w-full rounded-md object-cover" />
-                        <span className="absolute top-2 left-2 rounded-sm bg-black/70 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-white">
-                          {idx === 0 ? t("Înainte", "Before") : t("După", "After")}
-                        </span>
-                        <figcaption className="text-center text-xs text-white">
-                          {formatDate(photo.taken_on)} · {poseLabel[photo.pose]}
-                          {photo.weight_kg != null ? ` · ${format(photo.weight_kg)}` : ""}
-                        </figcaption>
-                      </figure>
-                    ))}
-                  </div>
-                )}
-
-                <div className="mx-auto grid w-full max-w-lg grid-cols-2 gap-3 rounded-lg border border-card-border bg-card p-3.5 text-center">
-                  <div className="flex flex-col gap-0.5">
-                    <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-muted">
-                      {t("Între poze", "Between photos")}
-                    </span>
-                    <span className="font-mono text-lg font-bold text-foreground tabular-nums">
-                      {days} {t(days === 1 ? "zi" : "zile", days === 1 ? "day" : "days")}
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-0.5">
-                    <span className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-muted">
-                      {t("Diferență greutate", "Weight change")}
-                    </span>
-                    <span className="font-mono text-lg font-bold text-lime-text tabular-nums">
-                      {delta === null
-                        ? "—"
-                        : `${delta > 0 ? "+" : delta < 0 ? "−" : ""}${Math.abs(delta).toLocaleString(locale)} ${unit}`}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            );
-          })()}
+      {comparing && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-y border-line py-3">
+          <Message tone="ice">
+            {picked.length < 2
+              ? t("Selectează 2 poze din galerie pentru comparare Before / After.", "Select 2 photos from the gallery to compare Before / After.")
+              : t("2 poze selectate — gata de comparare.", "2 photos selected — ready to compare.")}
+          </Message>
+          {chosen.length === 2 && (
+            <Button variant="primary" size="md" onClick={() => setCompareSheetOpen(true)}>
+              {t("Compară", "Compare")}
+            </Button>
+          )}
         </div>
       )}
-    </>
+
+      {/* Gallery grouped by month (3 cols mobile, 5 cols desktop, 6px radius, 4px gaps) */}
+      {photos.length === 0 ? (
+        <Empty
+          icon={Camera}
+          title={t("Nicio poză de progres", "No progress photos")}
+          action={
+            <Button variant="secondary" size="sm" icon={Camera} onClick={openForm}>
+              {t("Adaugă prima poză", "Add first photo")}
+            </Button>
+          }
+        >
+          {t("Pozele tale rămân criptate și private pe contul tău.", "Your photos stay encrypted and private to your account.")}
+        </Empty>
+      ) : (
+        months.map((monthKey) => {
+          const monthPhotos = shown.filter((photo) => formatMonthKey(photo.taken_on) === monthKey);
+          return (
+            <section key={monthKey} className="flex flex-col gap-3">
+              <Eyebrow>{formatMonthHeader(monthKey)}</Eyebrow>
+              <div className="grid grid-cols-3 gap-1 lg:grid-cols-5">
+                {monthPhotos.map((photo) => {
+                  const pickIdx = picked.indexOf(photo.id);
+                  const isPicked = pickIdx >= 0;
+                  return (
+                    <button
+                      key={photo.id}
+                      type="button"
+                      onClick={() => handleThumbClick(photo)}
+                      aria-pressed={comparing ? isPicked : undefined}
+                      className={cx(
+                        "group relative aspect-3/4 overflow-hidden rounded-sm bg-well text-left transition-[outline-color] dur-fast",
+                        isPicked && "ring-2 ring-accent",
+                      )}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element -- signed Storage URL */}
+                      <img
+                        src={photo.url}
+                        alt={`${poseLabel[photo.pose]} · ${formatFullDate(photo.taken_on)}`}
+                        loading="lazy"
+                        className="size-full object-cover"
+                      />
+
+                      {/* Compare mode numbered 1/2 accent corner marker */}
+                      {comparing && isPicked && (
+                        <span className="type-micro absolute top-2 right-2 flex size-6 items-center justify-center rounded-xs bg-accent font-semibold text-accent-ink">
+                          {pickIdx + 1}
+                        </span>
+                      )}
+
+                      {/* Flat bottom bar (no blur): date left, weight badge right */}
+                      <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-1 bg-scrim px-2 py-1.5">
+                        <span className="type-micro-s truncate text-white">{formatShortDate(photo.taken_on)}</span>
+                        {photo.weight_kg != null && (
+                          <Badge tone="neutral">{format(photo.weight_kg)}</Badge>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })
+      )}
+
+      {/* Add Photo Sheet */}
+      <Sheet
+        open={adding}
+        onClose={() => {
+          setAdding(false);
+          setFile(null);
+        }}
+        title={t("Adaugă poză de progres", "Add progress photo")}
+        size="auto"
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              size="md"
+              disabled={busy}
+              onClick={() => {
+                setAdding(false);
+                setFile(null);
+              }}
+            >
+              {t("Anulează", "Cancel")}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              loading={busy}
+              disabled={!file || !date}
+              onClick={() => void save()}
+            >
+              {t("Salvează", "Save")}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+          />
+          <Button variant="secondary" size="lg" block icon={Camera} onClick={() => fileInput.current?.click()}>
+            {file ? file.name : t("Alege o poză", "Choose a photo")}
+          </Button>
+          <div className="flex flex-col gap-1.5">
+            <Eyebrow>{t("POZIȚIE", "POSE")}</Eyebrow>
+            <Segmented
+              size="sm"
+              fit="equal"
+              label={t("Poziție", "Pose")}
+              value={pose}
+              onChange={(val) => setPose(val as PhotoPose)}
+              options={(Object.keys(poseLabel) as PhotoPose[]).map((value) => ({
+                value,
+                label: poseLabel[value],
+              }))}
+            />
+          </div>
+          <Field label={t("DATA", "DATE")} htmlFor="photo-date">
+            <Input
+              id="photo-date"
+              type="date"
+              value={date}
+              max={localDate()}
+              onChange={(event) => setDate(event.target.value)}
+            />
+          </Field>
+          <Field label={t("NOTIȚĂ (OPȚIONAL)", "NOTE (OPTIONAL)")} htmlFor="photo-note">
+            <Input
+              id="photo-note"
+              value={note}
+              maxLength={PHOTO_NOTE_MAX}
+              onChange={(event) => setNote(event.target.value)}
+            />
+          </Field>
+        </div>
+      </Sheet>
+
+      {/* Single Photo Viewer Sheet */}
+      <Sheet
+        open={Boolean(viewing)}
+        onClose={() => setViewing(null)}
+        title={viewing ? `${poseLabel[viewing.pose]} · ${formatFullDate(viewing.taken_on)}` : ""}
+        size="full"
+        desktopSize="lg"
+        footer={
+          viewing ? (
+            <>
+              <a
+                href={viewing.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonClass({ variant: "secondary", size: "sm" })}
+              >
+                <ExternalLink className="size-4" strokeWidth={1.75} />
+                <span>{t("Deschide original", "Open full")}</span>
+              </a>
+              <Button
+                variant="danger"
+                size="sm"
+                icon={Trash2}
+                twoStepConfirm
+                loading={busy}
+                onClick={() => void remove(viewing)}
+              >
+                {t("Șterge", "Delete")}
+              </Button>
+            </>
+          ) : undefined
+        }
+      >
+        {viewing && (
+          <div className="flex flex-col items-center gap-4">
+            <div className="overflow-hidden rounded-lg border border-line bg-well">
+              {/* eslint-disable-next-line @next/next/no-img-element -- authenticated private Storage URL */}
+              <img
+                src={viewing.url}
+                alt={`${poseLabel[viewing.pose]} · ${formatFullDate(viewing.taken_on)}`}
+                className="max-h-[68dvh] w-auto object-contain"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="outline">{poseLabel[viewing.pose]}</Badge>
+              {viewing.weight_kg != null && <Badge tone="neutral">{format(viewing.weight_kg)}</Badge>}
+            </div>
+            {viewing.note && <p className="type-body-s text-text-2">{viewing.note}</p>}
+          </div>
+        )}
+      </Sheet>
+
+      {/* Before / After Comparison Sheet */}
+      <Sheet
+        open={compareSheetOpen && chosen.length === 2}
+        onClose={() => setCompareSheetOpen(false)}
+        title={t("Comparare progres", "Progress comparison")}
+        size="full"
+        desktopSize="lg"
+      >
+        {chosen.length === 2 && (
+          <div className="flex flex-col gap-4">
+            <div className="flex justify-center">
+              <Segmented
+                size="sm"
+                label={t("Mod comparare", "Compare mode")}
+                value={compareMode}
+                onChange={(val) => setCompareMode(val as "slider" | "side")}
+                options={[
+                  { value: "slider", label: t("Slider", "Slider") },
+                  { value: "side", label: t("Alăturat", "Side by side") },
+                ]}
+              />
+            </div>
+
+            {compareMode === "slider" ? (
+              <BeforeAfterSlider
+                beforeUrl={chosen[0].url}
+                afterUrl={chosen[1].url}
+                beforeLabel={formatFullDate(chosen[0].taken_on)}
+                afterLabel={formatFullDate(chosen[1].taken_on)}
+                beforeWeight={chosen[0].weight_kg != null ? format(chosen[0].weight_kg) : null}
+                afterWeight={chosen[1].weight_kg != null ? format(chosen[1].weight_kg) : null}
+                daysDelta={daysBetween(chosen[0].taken_on, chosen[1].taken_on)}
+                weightDelta={compareWeightDelta}
+                poseText={poseLabel[chosen[0].pose]}
+              />
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                {chosen.map((item, idx) => (
+                  <div key={item.id} className="flex flex-col gap-2">
+                    <div className="relative aspect-3/4 overflow-hidden rounded-lg border border-line bg-well">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- authenticated private Storage URL */}
+                      <img
+                        src={item.url}
+                        alt={formatFullDate(item.taken_on)}
+                        className="size-full object-cover"
+                      />
+                      <span className="type-micro-s absolute top-2 left-2 rounded-xs bg-scrim px-2 py-1 text-white">
+                        {idx === 0 ? t("ÎNAINTE", "BEFORE") : t("DUPĂ", "AFTER")}
+                      </span>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="type-micro text-text-3">{formatFullDate(item.taken_on)}</span>
+                      {item.weight_kg != null && (
+                        <span className="type-readout-s text-text">{format(item.weight_kg)}</span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </Sheet>
+    </div>
   );
 }

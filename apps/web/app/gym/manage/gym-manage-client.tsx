@@ -4,13 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Ban,
-  CheckCircle2,
   CreditCard,
   PauseCircle,
   PlayCircle,
   Plus,
   QrCode,
-  Radio,
   RefreshCw,
   Search,
   UserCheck,
@@ -18,8 +16,6 @@ import {
   Users,
   Volume2,
   VolumeX,
-  X,
-  XCircle,
 } from "lucide-react";
 import {
   ALL_DAYS_MASK,
@@ -34,7 +30,6 @@ import {
 import { Text, useLanguage } from "@/app/components/language-provider";
 import {
   Badge,
-  BigNumber,
   Button,
   Card,
   CardTitle,
@@ -45,10 +40,14 @@ import {
   Inner,
   Input,
   Message,
+  Readout,
   Screen,
   Segmented,
   Select,
+  Sheet,
   Stack,
+  Table,
+  type TableColumn,
 } from "@/app/components/ui";
 import { clientApi } from "@/lib/api/client";
 import type {
@@ -89,39 +88,40 @@ export function GymManageClient({
     soundRef.current = soundEnabled;
   }, [soundEnabled]);
 
-  const [sseConnected, setSseConnected] = useState(false);
+  const [sseState, setSseState] = useState<"live" | "reconnecting" | "offline">("reconnecting");
+  const [recentArrivalIds, setRecentArrivalIds] = useState<string[]>([]);
   const [dashboard, setDashboard] = useState<ApiGymCheckinsDashboard | null>(null);
   const [members, setMembers] = useState<ApiGymMember[]>([]);
   const [plans, setPlans] = useState<ApiGymPlan[]>([]);
   const [memberSearch, setMemberSearch] = useState("");
   const [liveSearch, setLiveSearch] = useState("");
   const [liveOutcomeFilter, setLiveOutcomeFilter] = useState<"all" | "allowed" | "denied">("all");
-  const [feedback, setFeedback] = useState<{ tone: "lime" | "red"; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: "accent" | "red"; text: string } | null>(null);
 
-  // Manual check-in modal
-  const manualDialogRef = useRef<HTMLDialogElement>(null);
+  // Manual check-in sheet
+  const [manualSheetOpen, setManualSheetOpen] = useState(false);
   const [manualMemberId, setManualMemberId] = useState("");
   const [manualReason, setManualReason] = useState("");
   const [manualDeduct, setManualDeduct] = useState(false);
 
-  // Add member modal
-  const addMemberDialogRef = useRef<HTMLDialogElement>(null);
+  // Add member sheet
+  const [addMemberSheetOpen, setAddMemberSheetOpen] = useState(false);
   const [newMemberEmail, setNewMemberEmail] = useState("");
   const [newMemberName, setNewMemberName] = useState("");
   const [newMemberPhone, setNewMemberPhone] = useState("");
   const [newMemberNotes, setNewMemberNotes] = useState("");
   const [createdTempPassword, setCreatedTempPassword] = useState<string | null>(null);
 
-  // Activate / Renew subscription modal
-  const subDialogRef = useRef<HTMLDialogElement>(null);
+  // Activate / Renew subscription sheet
+  const [subSheetOpen, setSubSheetOpen] = useState(false);
   const [subTargetMember, setSubTargetMember] = useState<{ id: string; label: string } | null>(null);
   const [subPlanId, setSubPlanId] = useState("");
   const [subPayMethod, setSubPayMethod] = useState<GymPaymentMethod>("cash");
   const [subPayAmount, setSubPayAmount] = useState("");
   const [subPayRef, setSubPayRef] = useState("");
 
-  // Freeze modal
-  const freezeDialogRef = useRef<HTMLDialogElement>(null);
+  // Freeze sheet
+  const [freezeSheetOpen, setFreezeSheetOpen] = useState(false);
   const [freezeSubId, setFreezeSubId] = useState<string | null>(null);
   const [freezeDays, setFreezeDays] = useState("7");
 
@@ -191,8 +191,12 @@ export function GymManageClient({
     });
 
     es.addEventListener("connected", () => {
-      setSseConnected(true);
+      setSseState("live");
     });
+
+    es.onopen = () => {
+      setSseState("live");
+    };
 
     es.addEventListener("checkin", (ev) => {
       try {
@@ -204,6 +208,13 @@ export function GymManageClient({
             playCheckinSound("denied");
           }
         }
+        setRecentArrivalIds((prev) =>
+          prev.includes(item.checkinId) ? prev : [...prev, item.checkinId],
+        );
+        window.setTimeout(() => {
+          setRecentArrivalIds((prev) => prev.filter((id) => id !== item.checkinId));
+        }, 3000);
+
         setDashboard((prev) => {
           if (!prev) return prev;
           if (prev.items.some((x) => x.checkinId === item.checkinId)) return prev;
@@ -226,11 +237,24 @@ export function GymManageClient({
     });
 
     es.onerror = () => {
-      setSseConnected(false);
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setSseState("offline");
+      } else if (es.readyState === EventSource.CLOSED) {
+        setSseState("offline");
+      } else {
+        setSseState("reconnecting");
+      }
     };
 
+    const handleOffline = () => setSseState("offline");
+    const handleOnline = () => setSseState("reconnecting");
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
+
     return () => {
-      setSseConnected(false);
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
+      setSseState("offline");
       es.close();
     };
   }, [gym]);
@@ -259,6 +283,28 @@ export function GymManageClient({
 
   const activePlans = useMemo(() => plans.filter((p) => p.isActive), [plans]);
 
+  // Compute hourly occupancy buckets (06:00 - 22:00) and Peak Hour from today's check-ins
+  const hourlyStats = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (let h = 6; h <= 22; h += 1) counts.set(h, 0);
+    for (const item of dashboard?.items ?? []) {
+      if (item.outcome !== "allowed") continue;
+      const hr = new Date(item.checkedInAt).getHours();
+      const clamped = Math.min(22, Math.max(6, hr));
+      counts.set(clamped, (counts.get(clamped) ?? 0) + 1);
+    }
+    const bars = [...counts.entries()].map(([hour, count]) => ({ hour, count }));
+    let peakHour: number | null = null;
+    let peakCount = 0;
+    for (const b of bars) {
+      if (b.count > peakCount) {
+        peakCount = b.count;
+        peakHour = b.hour;
+      }
+    }
+    return { bars, maxCount: Math.max(1, peakCount), peakHour };
+  }, [dashboard]);
+
   function openRenewDialog(memberId: string, label: string) {
     setSubTargetMember({ id: memberId, label });
     const firstPlan = activePlans[0] ?? plans[0];
@@ -266,7 +312,7 @@ export function GymManageClient({
     setSubPayAmount(firstPlan ? String(firstPlan.priceCents / 100) : "0");
     setSubPayMethod("cash");
     setSubPayRef("");
-    subDialogRef.current?.showModal();
+    setSubSheetOpen(true);
   }
 
   async function handleManualCheckin(e: React.FormEvent) {
@@ -282,10 +328,10 @@ export function GymManageClient({
           deductSession: manualDeduct,
         },
       });
-      manualDialogRef.current?.close();
+      setManualSheetOpen(false);
       setManualReason("");
       setManualDeduct(false);
-      setFeedback({ tone: "lime", text: t("Check-in manual înregistrat.", "Manual check-in recorded.") });
+      setFeedback({ tone: "accent", text: t("Check-in manual înregistrat.", "Manual check-in recorded.") });
       await loadCoreData();
     } catch (err) {
       setFeedback({
@@ -321,10 +367,10 @@ export function GymManageClient({
       if (res.generatedPassword) {
         setCreatedTempPassword(res.generatedPassword);
       } else {
-        addMemberDialogRef.current?.close();
+        setAddMemberSheetOpen(false);
       }
       setFeedback({
-        tone: "lime",
+        tone: "accent",
         text: t(
           `Membrul ${res.email} (${res.memberCode}) a fost adăugat.`,
           `Member ${res.email} (${res.memberCode}) added.`,
@@ -356,9 +402,9 @@ export function GymManageClient({
           paymentReference: subPayRef.trim() || null,
         },
       });
-      subDialogRef.current?.close();
+      setSubSheetOpen(false);
       setFeedback({
-        tone: "lime",
+        tone: "accent",
         text: t(
           `Abonament activat pentru ${subTargetMember.label}.`,
           `Subscription activated for ${subTargetMember.label}.`,
@@ -382,8 +428,8 @@ export function GymManageClient({
         method: "POST",
         body: { days: Math.max(1, Number(freezeDays) || 7) },
       });
-      freezeDialogRef.current?.close();
-      setFeedback({ tone: "lime", text: t("Abonamentul a fost înghețat.", "Subscription frozen.") });
+      setFreezeSheetOpen(false);
+      setFeedback({ tone: "accent", text: t("Abonamentul a fost înghețat.", "Subscription frozen.") });
       await loadCoreData();
     } catch (err) {
       setFeedback({
@@ -402,7 +448,7 @@ export function GymManageClient({
         { method: "POST" },
       );
       setFeedback({
-        tone: "lime",
+        tone: "accent",
         text: t(
           `Abonament dezghețat (+${res.frozenDaysAdded} zile prelungire).`,
           `Subscription unfrozen (+${res.frozenDaysAdded} days extended).`,
@@ -427,7 +473,7 @@ export function GymManageClient({
         body: { status: nextStatus },
       });
       setFeedback({
-        tone: "lime",
+        tone: "accent",
         text:
           nextStatus === "suspended"
             ? t("Membrul a fost suspendat.", "Member suspended.")
@@ -466,7 +512,7 @@ export function GymManageClient({
       setPlanFromTime("");
       setPlanToTime("");
       setPlanDaysMask(ALL_DAYS_MASK);
-      setFeedback({ tone: "lime", text: t("Planul de abonament a fost creat.", "Membership plan created.") });
+      setFeedback({ tone: "accent", text: t("Planul de abonament a fost creat.", "Membership plan created.") });
       await loadCoreData();
     } catch (err) {
       setFeedback({
@@ -502,19 +548,144 @@ export function GymManageClient({
     );
   }
 
+  const currentHour = new Date().getHours();
+  const peakHourLabel =
+    hourlyStats.peakHour !== null
+      ? `${String(hourlyStats.peakHour).padStart(2, "0")}:00`
+      : "—";
+
+  const liveColumns: TableColumn<ApiGymCheckinEvent>[] = [
+    {
+      key: "time",
+      header: t("ORA", "TIME"),
+      cell: (item) => {
+        const isFresh = recentArrivalIds.includes(item.checkinId);
+        return (
+          <span
+            className={`type-readout-s whitespace-nowrap ${
+              isFresh ? "animate-feed-row-in text-accent-text" : "text-text-2"
+            }`}
+          >
+            {new Date(item.checkedInAt).toLocaleTimeString(locale, {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+            })}
+          </span>
+        );
+      },
+    },
+    {
+      key: "member",
+      header: t("MEMBRU", "MEMBER"),
+      primary: true,
+      cell: (item) => {
+        const isAllowed = item.outcome === "allowed";
+        const reasonMsg = isAllowed
+          ? item.overrideReason
+            ? `${t("Override manual", "Manual override")}: ${item.overrideReason}`
+            : item.expiringSoon
+              ? t("Abonamentul expiră curând", "Subscription expiring soon")
+              : null
+          : formatGymOutcomeMessage(
+              item.outcome,
+              {
+                endsAt: item.endsAt,
+                frozenUntil: item.frozenUntil,
+                allowedFromTime: item.allowedFromTime,
+                allowedToTime: item.allowedToTime,
+                gpsRejected: item.gpsRejected,
+              },
+              t,
+              locale,
+            );
+        return (
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="type-body truncate font-medium text-text">{item.memberName}</span>
+              {item.memberCode && <Badge tone="neutral">{item.memberCode}</Badge>}
+            </div>
+            <span className="type-micro truncate text-text-3">
+              {item.planName ?? item.memberEmail}
+              {item.planType === "session_pack" && item.sessionsAfter !== null
+                ? ` · ${item.sessionsAfter} ${t("ȘEDINȚE", "SESSIONS")}`
+                : item.daysLeft !== null
+                  ? ` · ${item.daysLeft} ${t("ZILE", "DAYS")}`
+                  : ""}
+            </span>
+            {reasonMsg && (
+              <span className={`type-body-s ${isAllowed ? "text-gold" : "text-red"}`}>
+                {reasonMsg}
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
+    {
+      key: "status",
+      header: t("STATUS", "STATUS"),
+      cell: (item) => {
+        const isAllowed = item.outcome === "allowed";
+        const tone = isAllowed ? (item.expiringSoon ? "gold" : "accent") : "red";
+        return (
+          <Badge tone={tone}>
+            {isAllowed
+              ? item.expiringSoon
+                ? t("EXPIRĂ CURÂND", "EXPIRING")
+                : t("PERMIS", "ALLOWED")
+              : t("RESPINS", "DENIED")}
+          </Badge>
+        );
+      },
+    },
+    {
+      key: "action",
+      header: "",
+      align: "right",
+      cell: (item) => {
+        const isAllowed = item.outcome === "allowed";
+        if (!item.memberId || (isAllowed && !item.expiringSoon) || plans.length === 0) {
+          return null;
+        }
+        return (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={CreditCard}
+            onClick={() => openRenewDialog(item.memberId!, item.memberName)}
+          >
+            <Text ro="Reînnoiește" en="Renew" />
+          </Button>
+        );
+      },
+    },
+  ];
+
   return (
     <Screen
+      width="wide"
+      eyebrow={t("RECEPȚIE LIVE", "LIVE RECEPTION")}
       title={gym.gymName}
       back="/"
-      right={
-        <div className="no-print flex items-center gap-2">
-          <Badge tone={sseConnected ? "lime" : "gold"}>
-            <Radio className="mr-1 size-3" />
-            {sseConnected ? "Live" : t("Offline", "Reconnecting")}
+      actions={
+        <div className="no-print flex flex-wrap items-center gap-2">
+          <Badge
+            tone={sseState === "live" ? "accent" : sseState === "reconnecting" ? "gold" : "red"}
+            dot
+            live={sseState === "live"}
+          >
+            {sseState === "live"
+              ? "LIVE"
+              : sseState === "reconnecting"
+                ? t("RECONECTARE", "RECONNECTING")
+                : "OFFLINE"}
           </Badge>
           <IconButton
             icon={soundEnabled ? Volume2 : VolumeX}
-            tone={soundEnabled ? "lime" : undefined}
+            variant="secondary"
+            size="md"
+            pressed={soundEnabled}
             label={soundEnabled ? t("Sunet pornit", "Sound on") : t("Sunet oprit", "Sound off")}
             onClick={() => {
               const next = !soundEnabled;
@@ -522,22 +693,33 @@ export function GymManageClient({
               if (next) playCheckinSound("allowed");
             }}
           />
-          <IconButton icon={RefreshCw} label={t("Reîncarcă", "Refresh")} onClick={() => void loadCoreData()} />
+          <IconButton
+            icon={RefreshCw}
+            variant="secondary"
+            size="md"
+            label={t("Reîncarcă", "Refresh")}
+            onClick={() => void loadCoreData()}
+          />
         </div>
       }
     >
       {gyms.length > 1 && (
         <div className="no-print max-w-sm">
-          <Select
-            value={gym.gymId}
-            onChange={setSelectedGymId}
-            options={gyms.map((g) => ({ value: g.gymId, label: g.gymName, subtitle: g.role }))}
-          />
+          <Field label={t("Sală", "Gym")}>
+            <Select
+              value={gym.gymId}
+              onChange={setSelectedGymId}
+              options={gyms.map((g) => ({ value: g.gymId, label: g.gymName, subtitle: g.role }))}
+            />
+          </Field>
         </div>
       )}
 
       <div className="no-print">
         <Segmented<ManageTab>
+          label={t("Secțiune recepție", "Reception section")}
+          size="md"
+          scroll
           value={tab}
           onChange={setTab}
           options={[
@@ -551,175 +733,153 @@ export function GymManageClient({
 
       {feedback && <Message tone={feedback.tone} className="no-print">{feedback.text}</Message>}
 
-      {/* TAB 1: LIVE CHECK-IN DESK */}
+      {/* TAB 1: LIVE CHECK-IN DESK (Section 4.7) */}
       {tab === "live" && (
-        <Stack>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Card>
-              <span className="text-xs font-medium text-muted">
-                <Text ro="Intrări azi" en="Check-ins today" />
-              </span>
-              <BigNumber
-                value={dashboard?.stats.todayAllowed ?? 0}
-                unit={
-                  dashboard && dashboard.stats.todayDenied > 0
-                    ? `/ ${dashboard.stats.todayDenied} ${t("respinși", "denied")}`
-                    : undefined
-                }
-              />
-            </Card>
-            <Card>
-              <span className="text-xs font-medium text-muted">
-                <Text ro="În sală acum (90m)" en="In gym now (90m)" />
-              </span>
-              <BigNumber
-                value={dashboard?.stats.inGymNow ?? 0}
-                unit={gym.gymCapacity ? `/ ${gym.gymCapacity}` : undefined}
-              />
-            </Card>
-            <Card>
-              <span className="text-xs font-medium text-muted">
-                <Text ro="Abonamente active" en="Active subs" />
-              </span>
-              <BigNumber value={dashboard?.stats.activeSubscriptions ?? 0} />
-            </Card>
-            <Card>
-              <span className="text-xs font-medium text-muted">
-                <Text ro="Expiră curând" en="Expiring soon" />
-              </span>
-              <BigNumber value={dashboard?.stats.expiringSoonCount ?? 0} />
-            </Card>
-          </div>
-
-          <Card>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-1 flex-wrap items-center gap-2">
-                <Input
-                  type="search"
-                  value={liveSearch}
-                  onChange={(e) => setLiveSearch(e.target.value)}
-                  placeholder={t("Caută nume, email, cod membru...", "Search name, email, code...")}
-                  className="max-w-xs"
-                />
-                <Segmented
-                  inCard
-                  value={liveOutcomeFilter}
-                  onChange={setLiveOutcomeFilter}
-                  options={[
-                    { value: "all", label: t("Toți", "All") },
-                    { value: "allowed", label: t("Permiși", "Allowed") },
-                    { value: "denied", label: t("Respinși", "Denied") },
-                  ]}
+        <div className="flex flex-col gap-6">
+          {/* Top telemetry well: IN TODAY, IN NOW, PEAK HOUR, EXPIRING THIS WEEK */}
+          <Card variant="well" pad="none">
+            <div className="grid grid-cols-2 divide-y divide-line lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+              <div className="p-4 sm:p-5">
+                <Readout
+                  label={t("INTRĂRI AZI", "IN TODAY")}
+                  value={dashboard?.stats.todayAllowed ?? 0}
+                  unit={
+                    dashboard && dashboard.stats.todayDenied > 0
+                      ? `/ ${dashboard.stats.todayDenied} ${t("RESPINȘI", "DENIED")}`
+                      : undefined
+                  }
+                  size="l"
                 />
               </div>
-              <Button
-                small
-                icon={UserCheck}
-                onClick={() => {
-                  setManualMemberId(members[0]?.id ?? "");
-                  setManualReason("");
-                  manualDialogRef.current?.showModal();
-                }}
-              >
-                <Text ro="Check-in manual" en="Manual check-in" />
-              </Button>
+              <div className="border-l border-line p-4 sm:p-5 lg:border-l-0">
+                <Readout
+                  label={t("ÎN SALĂ ACUM", "IN NOW")}
+                  value={dashboard?.stats.inGymNow ?? 0}
+                  unit={gym.gymCapacity ? `/ ${gym.gymCapacity}` : undefined}
+                  size="l"
+                  tone="accent"
+                  live={sseState === "live"}
+                />
+              </div>
+              <div className="p-4 sm:p-5">
+                <Readout
+                  label={t("ORĂ DE VÂRF", "PEAK HOUR")}
+                  value={peakHourLabel}
+                  size="l"
+                />
+              </div>
+              <div className="border-l border-line p-4 sm:p-5 lg:border-l-0">
+                <Readout
+                  label={t("EXPIRĂ SĂPTĂMÂNA ASTA", "EXPIRING THIS WEEK")}
+                  value={dashboard?.stats.expiringSoonCount ?? 0}
+                  size="l"
+                  tone={(dashboard?.stats.expiringSoonCount ?? 0) > 0 ? "gold" : undefined}
+                />
+              </div>
+            </div>
+          </Card>
+
+          {/* 8/4 grid: Live feed Table (left) + Hourly occupancy bars (right) */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+            <div className="flex min-w-0 flex-col gap-4 lg:col-span-8">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-1 flex-wrap items-center gap-2">
+                  <div className="w-full sm:max-w-xs">
+                    <Input
+                      type="search"
+                      value={liveSearch}
+                      onChange={(e) => setLiveSearch(e.target.value)}
+                      placeholder={t("Caută nume, email, cod…", "Search name, email, code…")}
+                      aria-label={t("Caută în intrările live", "Search live feed")}
+                    />
+                  </div>
+                  <Segmented
+                    label={t("Filtrează intrările", "Filter check-ins")}
+                    size="sm"
+                    value={liveOutcomeFilter}
+                    onChange={setLiveOutcomeFilter}
+                    options={[
+                      { value: "all", label: t("Toți", "All") },
+                      { value: "allowed", label: t("Permiși", "Allowed") },
+                      { value: "denied", label: t("Respinși", "Denied") },
+                    ]}
+                  />
+                </div>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={UserCheck}
+                  onClick={() => {
+                    setManualMemberId(members[0]?.id ?? "");
+                    setManualReason("");
+                    setManualSheetOpen(true);
+                  }}
+                >
+                  <Text ro="Check-in manual" en="Manual check-in" />
+                </Button>
+              </div>
+
+              {filteredLiveItems.length === 0 ? (
+                <Empty icon={Activity} title={<Text ro="Nicio intrare azi" en="No check-ins today" />}>
+                  <Text ro="Nicio intrare înregistrată azi încă." en="No check-ins recorded today yet." />
+                </Empty>
+              ) : (
+                <Table
+                  columns={liveColumns}
+                  rows={filteredLiveItems}
+                  rowKey={(row) => row.checkinId}
+                  caption={t("Flux intrări live", "Live check-in feed")}
+                />
+              )}
             </div>
 
-            {filteredLiveItems.length === 0 ? (
-              <Empty icon={Activity}>
-                <Text ro="Nicio intrare înregistrată azi încă." en="No check-ins recorded today yet." />
-              </Empty>
-            ) : (
-              <div className="flex flex-col gap-2.5">
-                {filteredLiveItems.map((item) => {
-                  const isAllowed = item.outcome === "allowed";
-                  const tone = isAllowed ? (item.expiringSoon ? "gold" : "lime") : "red";
-                  const reasonMsg = isAllowed
-                    ? item.overrideReason
-                      ? `${t("Override manual", "Manual override")}: ${item.overrideReason}`
-                      : item.expiringSoon
-                        ? t("Atenție: abonamentul expiră curând!", "Warning: subscription expiring soon!")
-                        : null
-                    : formatGymOutcomeMessage(
-                        item.outcome,
-                        {
-                          endsAt: item.endsAt,
-                          frozenUntil: item.frozenUntil,
-                          allowedFromTime: item.allowedFromTime,
-                          allowedToTime: item.allowedToTime,
-                          gpsRejected: item.gpsRejected,
-                        },
-                        t,
-                        locale,
-                      );
-
-                  return (
-                    <div
-                      key={item.checkinId}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-inner p-3.5"
-                    >
-                      <div className="flex min-w-0 items-start gap-3">
-                        {isAllowed ? (
-                          <CheckCircle2
-                            className={`mt-0.5 size-5 shrink-0 ${item.expiringSoon ? "text-gold-text" : "text-lime-text"}`}
+            {/* Right column (4/12): Hourly occupancy bars (Section 4.7) */}
+            <div className="lg:col-span-4">
+              <Card
+                variant="plate"
+                pad="md"
+                header={{
+                  title: t("Ocupare pe ore", "Hourly occupancy"),
+                  meta: <span className="type-micro text-text-3">06–22</span>,
+                }}
+              >
+                <div className="flex h-44 items-end gap-1.5 pt-2" role="img" aria-label={t("Grafic ocupare pe ore", "Hourly occupancy bars")}>
+                  {hourlyStats.bars.map((bar) => {
+                    const heightPct = Math.max(6, Math.round((bar.count / hourlyStats.maxCount) * 100));
+                    const isNow = bar.hour === currentHour;
+                    return (
+                      <div
+                        key={bar.hour}
+                        className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
+                        title={`${String(bar.hour).padStart(2, "0")}:00 — ${bar.count}`}
+                      >
+                        <div className="flex w-full flex-1 items-end">
+                          <div
+                            className={`w-full rounded-t-[2px] transition-[height] dur-base ${
+                              isNow ? "bg-accent-text" : "bg-control"
+                            }`}
+                            style={{ height: `${bar.count > 0 ? heightPct : 4}%` }}
                           />
-                        ) : (
-                          <XCircle className="mt-0.5 size-5 shrink-0 text-red-text" />
-                        )}
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-xs font-bold tabular-nums text-muted">
-                              {new Date(item.checkedInAt).toLocaleTimeString(locale, {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                                second: "2-digit",
-                              })}
-                            </span>
-                            <span className="font-semibold">{item.memberName}</span>
-                            {item.memberCode && <Badge>{item.memberCode}</Badge>}
-                            <Badge tone={tone}>
-                              {isAllowed
-                                ? item.expiringSoon
-                                  ? t("Expiră curând", "Expiring soon")
-                                  : t("Permis", "Allowed")
-                                : t("Respins", "Denied")}
-                            </Badge>
-                          </div>
-                          <p className="text-xs text-muted">
-                            {item.memberEmail}
-                            {item.planName ? ` · ${item.planName}` : ""}
-                            {item.planType === "session_pack" && item.sessionsAfter !== null
-                              ? ` · ${item.sessionsAfter} ${t("ședințe rămase", "sessions left")}`
-                              : item.daysLeft !== null
-                                ? ` · ${item.daysLeft} ${t("zile rămase", "days left")}`
-                                : ""}
-                          </p>
-                          {reasonMsg && (
-                            <p className={`mt-1 text-xs font-semibold ${isAllowed ? "text-gold-text" : "text-red-text"}`}>
-                              {reasonMsg}
-                            </p>
-                          )}
                         </div>
+                        <span className={`type-micro-s ${isNow ? "text-accent-text" : "text-text-3"}`}>
+                          {bar.hour % 3 === 0 ? String(bar.hour).padStart(2, "0") : ""}
+                        </span>
                       </div>
-
-                      {item.memberId && (!isAllowed || item.expiringSoon) && plans.length > 0 && (
-                        <Button
-                          variant="soft"
-                          tone="lime"
-                          small
-                          icon={CreditCard}
-                          onClick={() => openRenewDialog(item.memberId!, item.memberName)}
-                        >
-                          <Text ro="Reînnoiește" en="Renew" />
-                        </Button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
-        </Stack>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center justify-between border-t border-line pt-2.5">
+                  <span className="type-micro text-text-3">
+                    {t("ABONAMENTE ACTIVE", "ACTIVE SUBS")}
+                  </span>
+                  <span className="type-readout-s text-text">
+                    {dashboard?.stats.activeSubscriptions ?? 0}
+                  </span>
+                </div>
+              </Card>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* TAB 2: MEMBERS & SUBSCRIPTIONS */}
@@ -736,11 +896,12 @@ export function GymManageClient({
                 />
               </div>
               <Button
-                small
+                variant="primary"
+                size="sm"
                 icon={UserPlus}
                 onClick={() => {
                   setCreatedTempPassword(null);
-                  addMemberDialogRef.current?.showModal();
+                  setAddMemberSheetOpen(true);
                 }}
               >
                 <Text ro="Membru nou" en="New member" />
@@ -775,7 +936,7 @@ export function GymManageClient({
                               <Badge tone="red">{t("Suspendat", "Suspended")}</Badge>
                             )}
                           </div>
-                          <p className="text-xs text-muted">
+                          <p className="text-xs text-text-3">
                             {m.email}
                             {m.phone ? ` · ${m.phone}` : ""}
                           </p>
@@ -783,7 +944,8 @@ export function GymManageClient({
 
                         <div className="flex flex-wrap items-center gap-1.5">
                           <Button
-                            small
+                            variant="secondary"
+                            size="sm"
                             icon={CreditCard}
                             disabled={plans.length === 0}
                             onClick={() => openRenewDialog(m.id, m.displayName || m.email)}
@@ -792,14 +954,13 @@ export function GymManageClient({
                           </Button>
                           {sub?.status === "active" && sub.maxFreezeDays > 0 && (
                             <Button
-                              variant="soft"
-                              tone="ice"
-                              small
+                              variant="ghost"
+                              size="sm"
                               icon={PauseCircle}
                               onClick={() => {
                                 setFreezeSubId(sub.id);
                                 setFreezeDays("7");
-                                freezeDialogRef.current?.showModal();
+                                setFreezeSheetOpen(true);
                               }}
                             >
                               <Text ro="Îngheață" en="Freeze" />
@@ -807,9 +968,8 @@ export function GymManageClient({
                           )}
                           {sub?.status === "frozen" && (
                             <Button
-                              variant="soft"
-                              tone="lime"
-                              small
+                              variant="secondary"
+                              size="sm"
                               icon={PlayCircle}
                               onClick={() => handleUnfreeze(sub.id)}
                             >
@@ -817,9 +977,8 @@ export function GymManageClient({
                             </Button>
                           )}
                           <Button
-                            variant="outline"
-                            tone={m.status === "active" ? "red" : "lime"}
-                            small
+                            variant={m.status === "active" ? "danger" : "secondary"}
+                            size="sm"
                             icon={Ban}
                             onClick={() => handleToggleMemberStatus(m)}
                           >
@@ -829,17 +988,17 @@ export function GymManageClient({
                       </div>
 
                       {sub ? (
-                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm bg-card px-3 py-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm bg-plate px-3 py-2 text-xs">
                           <div className="flex flex-wrap items-center gap-2">
                             <Badge tone={subTone}>{sub.status}</Badge>
                             <span className="font-semibold">{sub.planName}</span>
                             {sub.allowedFromTime && sub.allowedToTime && (
-                              <span className="text-muted">
+                              <span className="text-text-3">
                                 ({sub.allowedFromTime}–{sub.allowedToTime})
                               </span>
                             )}
                           </div>
-                          <span className="tabular-nums text-muted">
+                          <span className="tabular-nums text-text-3">
                             {sub.planType === "session_pack"
                               ? `${sub.sessionsRemaining ?? 0}/${sub.sessionsTotal ?? 0} ${t("ședințe", "sessions")} · `
                               : ""}
@@ -848,7 +1007,7 @@ export function GymManageClient({
                           </span>
                         </div>
                       ) : (
-                        <p className="text-xs text-muted">
+                        <p className="text-xs text-text-3">
                           <Text ro="Fără abonament activ." en="No active subscription." />
                         </p>
                       )}
@@ -943,7 +1102,7 @@ export function GymManageClient({
                   </div>
 
                   <Inner className="gap-2.5">
-                    <span className="text-xs font-semibold text-muted">
+                    <span className="text-xs font-semibold text-text-3">
                       <Text ro="Interval orar permis (opțional — Day Time)" en="Allowed time window (optional — Day Time)" />
                     </span>
                     <div className="grid grid-cols-2 gap-2">
@@ -961,12 +1120,15 @@ export function GymManageClient({
                           <button
                             key={d.isoDay}
                             type="button"
+                            aria-pressed={active}
                             onClick={() => {
                               const next = toggleDayInMask(planDaysMask, d.isoDay);
                               if (next > 0) setPlanDaysMask(next);
                             }}
-                            className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-                              active ? "bg-lime text-on-solid" : "bg-control text-muted"
+                            className={`type-micro min-h-9 min-w-10 rounded-md border px-2.5 transition-colors dur-fast ${
+                              active
+                                ? "border-line-strong bg-control text-accent-text"
+                                : "border-line bg-well text-text-3 hover:text-text"
                             }`}
                           >
                             {locale.startsWith("ro") ? d.shortRo : d.shortEn}
@@ -1003,7 +1165,7 @@ export function GymManageClient({
                         </Badge>
                         {!p.isActive && <Badge tone="red">{t("Arhivat", "Archived")}</Badge>}
                       </div>
-                      <p className="mt-1 text-xs text-muted">
+                      <p className="mt-1 text-xs text-text-3">
                         {t("Valabilitate", "Validity")}: {p.durationDays} {t("zile", "days")}
                         {p.allowedFromTime && p.allowedToTime
                           ? ` · ${p.allowedFromTime}–${p.allowedToTime}`
@@ -1049,17 +1211,12 @@ export function GymManageClient({
         />
       )}
 
-      {/* DIALOG: Manual Check-in / Override */}
-      <dialog
-        ref={manualDialogRef}
-        className="m-auto w-full max-w-md rounded-xl bg-card p-5 text-foreground backdrop:bg-[#000000a6]"
+      {/* SHEET: Manual Check-in / Override */}
+      <Sheet
+        open={manualSheetOpen}
+        onClose={() => setManualSheetOpen(false)}
+        title={<Text ro="Check-in Manual / Override" en="Manual Check-in / Override" />}
       >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-bold">
-            <Text ro="Check-in Manual / Override" en="Manual Check-in / Override" />
-          </h2>
-          <IconButton icon={X} label="Close" onClick={() => manualDialogRef.current?.close()} />
-        </div>
         <form onSubmit={handleManualCheckin} className="flex flex-col gap-3">
           <Field label={<Text ro="Membru" en="Member" />}>
             <Select
@@ -1082,7 +1239,7 @@ export function GymManageClient({
               placeholder={t("ex. Baterie descărcată la telefon", "e.g. Phone battery dead")}
             />
           </Field>
-          <label className="flex items-center gap-2 text-sm">
+          <label className="type-body-s flex items-center gap-2 text-text">
             <input
               type="checkbox"
               checked={manualDeduct}
@@ -1090,25 +1247,20 @@ export function GymManageClient({
             />
             <Text ro="Scade 1 ședință dacă are pachet de ședințe" en="Deduct 1 session if on session pack" />
           </label>
-          <Button type="submit" icon={UserCheck}>
+          <Button type="submit" variant="primary" size="md" block icon={UserCheck}>
             <Text ro="Confirmă intrarea" en="Confirm check-in" />
           </Button>
         </form>
-      </dialog>
+      </Sheet>
 
-      {/* DIALOG: Add Member */}
-      <dialog
-        ref={addMemberDialogRef}
-        className="m-auto w-full max-w-md rounded-xl bg-card p-5 text-foreground backdrop:bg-[#000000a6]"
+      {/* SHEET: Add Member */}
+      <Sheet
+        open={addMemberSheetOpen}
+        onClose={() => setAddMemberSheetOpen(false)}
+        title={<Text ro="Adaugă Membru Nou" en="Add New Member" />}
       >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-bold">
-            <Text ro="Adaugă Membru Nou" en="Add New Member" />
-          </h2>
-          <IconButton icon={X} label="Close" onClick={() => addMemberDialogRef.current?.close()} />
-        </div>
         {createdTempPassword && (
-          <Message tone="lime" className="mb-3">
+          <Message tone="accent" className="mb-3">
             <Text
               ro={`Cont RepLog creat automat! Parolă temporară (noteaz-o acum): ${createdTempPassword}`}
               en={`RepLog account created! Temporary password (save now): ${createdTempPassword}`}
@@ -1138,24 +1290,19 @@ export function GymManageClient({
           <Field label={<Text ro="Note recepție (opțional)" en="Notes (optional)" />}>
             <Input value={newMemberNotes} onChange={(e) => setNewMemberNotes(e.target.value)} />
           </Field>
-          <Button type="submit" icon={UserPlus}>
+          <Button type="submit" variant="primary" size="md" block icon={UserPlus}>
             <Text ro="Înrolează membru" en="Enroll member" />
           </Button>
         </form>
-      </dialog>
+      </Sheet>
 
-      {/* DIALOG: Activate / Renew Subscription */}
-      <dialog
-        ref={subDialogRef}
-        className="m-auto w-full max-w-md rounded-xl bg-card p-5 text-foreground backdrop:bg-[#000000a6]"
+      {/* SHEET: Activate / Renew Subscription */}
+      <Sheet
+        open={subSheetOpen}
+        onClose={() => setSubSheetOpen(false)}
+        title={<Text ro="Activare / Reînnoire Abonament" en="Activate / Renew Subscription" />}
       >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-bold">
-            <Text ro="Activare / Reînnoire Abonament" en="Activate / Renew Subscription" />
-          </h2>
-          <IconButton icon={X} label="Close" onClick={() => subDialogRef.current?.close()} />
-        </div>
-        {subTargetMember && <p className="mb-3 text-sm font-semibold text-muted">{subTargetMember.label}</p>}
+        {subTargetMember && <p className="type-body-s mb-3 font-medium text-text-2">{subTargetMember.label}</p>}
         <form onSubmit={handleCreateSubscription} className="flex flex-col gap-3">
           <Field label={<Text ro="Plan abonament" en="Plan" />}>
             <Select
@@ -1198,23 +1345,18 @@ export function GymManageClient({
           <Field label={<Text ro="Referință bon / notă (opțional)" en="Receipt ref / note (optional)" />}>
             <Input value={subPayRef} onChange={(e) => setSubPayRef(e.target.value)} />
           </Field>
-          <Button type="submit" icon={CreditCard}>
+          <Button type="submit" variant="primary" size="md" block icon={CreditCard}>
             <Text ro="Activează & Încasează" en="Activate & Record Payment" />
           </Button>
         </form>
-      </dialog>
+      </Sheet>
 
-      {/* DIALOG: Freeze Subscription */}
-      <dialog
-        ref={freezeDialogRef}
-        className="m-auto w-full max-w-sm rounded-xl bg-card p-5 text-foreground backdrop:bg-[#000000a6]"
+      {/* SHEET: Freeze Subscription */}
+      <Sheet
+        open={freezeSheetOpen}
+        onClose={() => setFreezeSheetOpen(false)}
+        title={<Text ro="Îngheață Abonamentul" en="Freeze Subscription" />}
       >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-bold">
-            <Text ro="Îngheață Abonamentul" en="Freeze Subscription" />
-          </h2>
-          <IconButton icon={X} label="Close" onClick={() => freezeDialogRef.current?.close()} />
-        </div>
         <form onSubmit={handleFreeze} className="flex flex-col gap-3">
           <Field label={<Text ro="Număr de zile de înghețare" en="Number of freeze days" />}>
             <Input
@@ -1226,17 +1368,17 @@ export function GymManageClient({
               onChange={(e) => setFreezeDays(e.target.value)}
             />
           </Field>
-          <p className="text-xs text-muted">
+          <p className="type-body-s text-text-2">
             <Text
               ro="La dezghețare, data de expirare a abonamentului se va prelungi automat cu zilele înghețate."
               en="When unfrozen, the subscription expiry date extends automatically by the frozen days."
             />
           </p>
-          <Button type="submit" icon={PauseCircle}>
+          <Button type="submit" variant="primary" size="md" block icon={PauseCircle}>
             <Text ro="Confirmă înghețarea" en="Confirm freeze" />
           </Button>
         </form>
-      </dialog>
+      </Sheet>
     </Screen>
   );
 }

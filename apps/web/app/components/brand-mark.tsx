@@ -7,7 +7,7 @@ export function BrandMark({ size = "md", className }: { size?: "sm" | "md" | "lg
   return (
     <span
       aria-hidden="true"
-      className={cx("inline-flex shrink-0 items-center justify-center bg-lime text-on-solid", box, className)}
+      className={cx("inline-flex shrink-0 items-center justify-center bg-accent text-accent-ink", box, className)}
     >
       <svg viewBox="0 0 24 24" fill="none" className={svg}>
         <rect x="3.5" y="13.5" width="4" height="7" rx="1.2" fill="currentColor" opacity="0.45" />

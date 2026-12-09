@@ -1,73 +1,151 @@
-"use client"
+"use client";
 
-import { Text, useLanguage } from "@/app/components/language-provider"
-import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
-import { Save, Loader2 } from "lucide-react"
-import { Button, Card, Columns, Field, Input, Screen } from "@/app/components/ui"
-import { getUserTargets, saveUserTargets } from "@/app/meals/action"
-import { EnergyRecommendation } from "./energy-recommendation"
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Save } from "lucide-react";
+import { Text, useLanguage } from "@/app/components/language-provider";
+import { Button, Card, Message, NumberWell, Screen } from "@/app/components/ui";
+import { getUserTargets, saveUserTargets } from "@/app/meals/action";
+import { EnergyRecommendation } from "./energy-recommendation";
 
 export default function EditTargetsPage() {
-  const { t } = useLanguage()
-
-  const router = useRouter()
-  const [isLoading, setIsLoading] = useState(true)
-  const [isSaving, setIsSaving] = useState(false)
-  const [targets, setTargets] = useState({ kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 })
+  const { t } = useLanguage();
+  const router = useRouter();
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [targets, setTargets] = useState({ kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 });
 
   useEffect(() => {
+    let active = true;
     async function loadData() {
-      const res = await getUserTargets()
-      if (res.targets) setTargets(res.targets)
-      setIsLoading(false)
+      const res = await getUserTargets();
+      if (!active) return;
+      if (res.targets) setTargets(res.targets);
+      setIsLoading(false);
     }
-    loadData()
-  }, [])
+    void loadData();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleSave() {
-    setIsSaving(true)
-    const res = await saveUserTargets(targets)
+    setIsSaving(true);
+    setSaveError(null);
+    const res = await saveUserTargets(targets);
     if (res.success) {
-      router.push("/meals/progress") // Ne întoarcem la dashboard
+      router.push("/meals/progress");
     } else {
-      alert(t("Eroare la salvare!", "Could not save!"))
-      setIsSaving(false)
+      setSaveError(t("Eroare la salvare!", "Could not save!"));
+      setIsSaving(false);
     }
   }
 
-  if (isLoading) return <Screen title={<Text ro="Obiective" en="Goals" />} back="/meals/progress"><div role="status" className="flex justify-center py-20 text-lime-text"><Loader2 className="size-8 animate-spin" /></div></Screen>
-
-  const macroField = (key: "protein" | "carbs" | "fat" | "fiber", label: React.ReactNode, text: string) => (
-    <Field label={label} htmlFor={`target-${key}`}>
-      <Input id={`target-${key}`} big type="number" inputMode="numeric" value={targets[key]}
-        onChange={e => setTargets({ ...targets, [key]: Number(e.target.value) })} className={text} />
-    </Field>
-  )
+  if (isLoading) {
+    return (
+      <Screen width="read" title={<Text ro="Obiective & TDEE" en="Targets & TDEE" />} back="/meals/progress">
+        <Card variant="plate" pad="lg">
+          <div role="status" className="flex justify-center py-12">
+            <span className="type-micro text-text-3">
+              <Text ro="SE ÎNCARCĂ OBIECTIVELE…" en="LOADING TARGETS…" />
+            </span>
+          </div>
+        </Card>
+      </Screen>
+    );
+  }
 
   return (
-    <Screen title={<Text ro="Obiectivele tale" en="Your goals" />} back="/meals/progress">
-      <Columns>
+    <Screen
+      width="read"
+      eyebrow={t("TDEE ADAPTIV & MACRO", "ADAPTIVE TDEE & MACROS")}
+      title={<Text ro="Obiectivele tale" en="Your targets" />}
+      back="/meals/progress"
+    >
       <EnergyRecommendation onApply={(recommended) => setTargets(recommended)} />
 
-      <Card>
-        <Field label={<Text ro="Total calorii (kcal)" en="Total calories (kcal)" />} htmlFor="target-kcal">
-          <Input id="target-kcal" type="number" inputMode="numeric" value={targets.kcal}
-            onChange={e => setTargets({ ...targets, kcal: Number(e.target.value) })}
-            className="min-h-14 text-[24px] font-bold tabular-nums" />
-        </Field>
-        <div className="grid grid-cols-2 gap-2.5">
-          {macroField("protein", <Text ro="Proteine (g)" en="Protein (g)" />, "text-lime-text")}
-          {macroField("carbs", <Text ro="Carbohidrați (g)" en="Carbohydrates (g)" />, "text-ice-text")}
-          {macroField("fat", <Text ro="Grăsimi (g)" en="Fat (g)" />, "text-gold-text")}
-          {macroField("fiber", <Text ro="Fibre (g)" en="Fibre (g)" />, "text-lilac-text")}
+      {/* Target inputs as NumberWell md in a 2-column grid (Section 4.6 item 5) */}
+      <Card
+        variant="rule"
+        pad="none"
+        header={{ title: t("Ținte zilnice", "Daily targets") }}
+      >
+        <div className="flex flex-col gap-3 pt-3">
+          <NumberWell
+            label={t("TOTAL CALORII", "TOTAL CALORIES")}
+            unit="KCAL"
+            size="md"
+            value={targets.kcal}
+            min={800}
+            max={10000}
+            step={50}
+            precision={0}
+            onChange={(val) => setTargets({ ...targets, kcal: Math.round(val) })}
+          />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <NumberWell
+              label={t("PROTEINE", "PROTEIN")}
+              unit="G"
+              size="md"
+              value={targets.protein}
+              min={0}
+              max={600}
+              step={5}
+              precision={0}
+              onChange={(val) => setTargets({ ...targets, protein: Math.round(val) })}
+            />
+            <NumberWell
+              label={t("CARBOHIDRAȚI", "CARBS")}
+              unit="G"
+              size="md"
+              value={targets.carbs}
+              min={0}
+              max={1200}
+              step={5}
+              precision={0}
+              onChange={(val) => setTargets({ ...targets, carbs: Math.round(val) })}
+            />
+            <NumberWell
+              label={t("GRĂSIMI", "FAT")}
+              unit="G"
+              size="md"
+              value={targets.fat}
+              min={0}
+              max={400}
+              step={5}
+              precision={0}
+              onChange={(val) => setTargets({ ...targets, fat: Math.round(val) })}
+            />
+            <NumberWell
+              label={t("FIBRE", "FIBRE")}
+              unit="G"
+              size="md"
+              value={targets.fiber}
+              min={0}
+              max={150}
+              step={2}
+              precision={0}
+              onChange={(val) => setTargets({ ...targets, fiber: Math.round(val) })}
+            />
+          </div>
+
+          {saveError && <Message tone="red">{saveError}</Message>}
+
+          <div className="pt-2">
+            <Button
+              variant="primary"
+              size="lg"
+              block
+              icon={Save}
+              loading={isSaving}
+              onClick={() => void handleSave()}
+            >
+              <Text ro="Salvează obiectivele" en="Save targets" />
+            </Button>
+          </div>
         </div>
       </Card>
-      </Columns>
-
-      <Button large icon={Save} onClick={handleSave} busy={isSaving}>
-        <Text ro="Salvează obiectivele" en="Save goals" />
-      </Button>
     </Screen>
-  )
+  );
 }

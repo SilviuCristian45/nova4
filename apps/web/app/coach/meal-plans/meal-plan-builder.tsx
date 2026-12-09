@@ -324,7 +324,7 @@ function FoodAdderPanel({
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-lime-border bg-card p-3.5">
+    <div className="flex flex-col gap-3 rounded-md border border-line-strong bg-plate p-3.5">
       <div className="flex items-center justify-between gap-2">
         <Segmented
           inCard
@@ -354,7 +354,7 @@ function FoodAdderPanel({
           </form>
 
           {searching && (
-            <div className="flex items-center justify-center py-3 text-lime-text">
+            <div className="flex items-center justify-center py-3 text-accent-text">
               <Loader2 className="size-5 animate-spin" />
             </div>
           )}
@@ -362,11 +362,11 @@ function FoodAdderPanel({
           {searchError && <Message>{searchError}</Message>}
 
           {picked && (
-            <div className="flex flex-col gap-2.5 rounded-md bg-lime-soft p-3">
+            <div className="flex flex-col gap-2.5 rounded-md bg-accent-dim p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-semibold text-foreground"><FoodLabel value={picked.name} /></p>
-                  <p className="text-xs text-soft tabular-nums">
+                  <p className="font-semibold text-text"><FoodLabel value={picked.name} /></p>
+                  <p className="text-xs text-text-2 tabular-nums">
                     {picked.kcal_per_100g} kcal · P {picked.protein_per_100g}g · C {picked.carbs_per_100g}g · {t("G", "F")} {picked.fat_per_100g}g / 100g
                   </p>
                 </div>
@@ -400,7 +400,7 @@ function FoodAdderPanel({
           )}
 
           {!picked && results.length > 0 && (
-            <div className="flex max-h-60 flex-col overflow-y-auto rounded-md bg-inner">
+            <div className="flex max-h-60 flex-col overflow-y-auto rounded-md bg-well">
               {results.map((food, idx) => (
                 <button
                   key={food.id || food.barcode || `${food.name}-${idx}`}
@@ -411,14 +411,14 @@ function FoodAdderPanel({
                   }`}
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-foreground">
+                    <span className="block truncate text-sm font-medium text-text">
                       <FoodLabel value={food.name} />
                     </span>
-                    <span className="block text-xs text-muted tabular-nums">
+                    <span className="block text-xs text-text-3 tabular-nums">
                       {food.kcal_per_100g} kcal · P {food.protein_per_100g}g · C {food.carbs_per_100g}g · {t("G", "F")} {food.fat_per_100g}g / 100g
                     </span>
                   </span>
-                  <Plus className="size-4 shrink-0 text-lime-text" />
+                  <Plus className="size-4 shrink-0 text-accent-text" />
                 </button>
               ))}
             </div>
@@ -903,7 +903,7 @@ export function MealPlanBuilder({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="pl-0.5 text-[13px] font-medium text-muted">
+              <span className="pl-0.5 text-[13px] font-medium text-text-3">
                 <Text ro="Status" en="Status" />
               </span>
               <Segmented
@@ -913,7 +913,7 @@ export function MealPlanBuilder({
                 onChange={setStatus}
                 options={MEAL_PLAN_STATUSES.map((s) => ({ value: s, label: mealPlanStatusLabel(s, t) }))}
               />
-              <p className="text-xs text-muted">
+              <p className="text-xs text-text-3">
                 {assignedClientId ? (
                   <Text
                     ro="Clientul vede planul în aplicație doar când statusul este „Activ”."
@@ -1041,7 +1041,7 @@ export function MealPlanBuilder({
                     type="button"
                     onClick={() => setActiveDayIndex(idx)}
                     className={`min-h-9 rounded-full px-3.5 text-xs font-semibold transition-colors ${
-                      idx === safeDayIndex ? "bg-lime text-on-solid" : "bg-inner text-soft"
+                      idx === safeDayIndex ? "bg-accent text-accent-ink" : "bg-well text-text-2"
                     }`}
                   >
                     {d.title || `${t("Ziua", "Day")} ${idx + 1}`}
@@ -1117,7 +1117,7 @@ export function MealPlanBuilder({
                   </Button>
                 )}
               </div>
-              <span className="text-xs text-muted">
+              <span className="text-xs text-text-3">
                 {days.length} / 14 {t("zile", "days")}
               </span>
             </div>
@@ -1136,9 +1136,9 @@ export function MealPlanBuilder({
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <div className="flex flex-col gap-1 rounded-md bg-inner p-2.5">
+              <div className="flex flex-col gap-1 rounded-md bg-well p-2.5">
                 <div className="flex justify-between text-xs font-semibold tabular-nums">
-                  <span className="text-muted">Kcal</span>
+                  <span className="text-text-3">Kcal</span>
                   <span>
                     {activeDayMacros.kcal}
                     {parsedTargetKcal ? ` / ${parsedTargetKcal}` : ""}
@@ -1148,9 +1148,9 @@ export function MealPlanBuilder({
                   <ProgressBar value={(activeDayMacros.kcal / Math.max(1, parsedTargetKcal)) * 100} tone="lime" />
                 )}
               </div>
-              <div className="flex flex-col gap-1 rounded-md bg-inner p-2.5">
+              <div className="flex flex-col gap-1 rounded-md bg-well p-2.5">
                 <div className="flex justify-between text-xs font-semibold tabular-nums">
-                  <span className="text-ice-text">P</span>
+                  <span className="text-ice">P</span>
                   <span>
                     {activeDayMacros.protein}g
                     {parsedTargetP !== null ? ` / ${parsedTargetP}g` : ""}
@@ -1160,9 +1160,9 @@ export function MealPlanBuilder({
                   <ProgressBar value={(activeDayMacros.protein / parsedTargetP) * 100} tone="ice" />
                 )}
               </div>
-              <div className="flex flex-col gap-1 rounded-md bg-inner p-2.5">
+              <div className="flex flex-col gap-1 rounded-md bg-well p-2.5">
                 <div className="flex justify-between text-xs font-semibold tabular-nums">
-                  <span className="text-gold-text">C</span>
+                  <span className="text-gold">C</span>
                   <span>
                     {activeDayMacros.carbs}g
                     {parsedTargetC !== null ? ` / ${parsedTargetC}g` : ""}
@@ -1172,9 +1172,9 @@ export function MealPlanBuilder({
                   <ProgressBar value={(activeDayMacros.carbs / parsedTargetC) * 100} tone="gold" />
                 )}
               </div>
-              <div className="flex flex-col gap-1 rounded-md bg-inner p-2.5">
+              <div className="flex flex-col gap-1 rounded-md bg-well p-2.5">
                 <div className="flex justify-between text-xs font-semibold tabular-nums">
-                  <span className="text-coral-text">{t("G", "F")}</span>
+                  <span className="text-coral">{t("G", "F")}</span>
                   <span>
                     {activeDayMacros.fat}g
                     {parsedTargetF !== null ? ` / ${parsedTargetF}g` : ""}
@@ -1214,15 +1214,15 @@ export function MealPlanBuilder({
                         {meal.title || mealTypeLabel(meal.mealType, t, mealIdx + 1)}
                         {meal.timeLabel ? ` · ${meal.timeLabel}` : ""}
                       </span>
-                      <span className="text-xs text-muted tabular-nums">
+                      <span className="text-xs text-text-3 tabular-nums">
                         {mealMacros.kcal} kcal · P {mealMacros.protein}g · C {mealMacros.carbs}g · {t("G", "F")} {mealMacros.fat}g · {meal.items.length}{" "}
                         {t(meal.items.length === 1 ? "aliment" : "alimente", meal.items.length === 1 ? "food" : "foods")}
                       </span>
                     </span>
                     {meal.expanded ? (
-                      <ChevronUp className="size-4 text-muted" />
+                      <ChevronUp className="size-4 text-text-3" />
                     ) : (
-                      <ChevronDown className="size-4 text-muted" />
+                      <ChevronDown className="size-4 text-text-3" />
                     )}
                   </button>
 
@@ -1341,18 +1341,18 @@ export function MealPlanBuilder({
                           return (
                             <div
                               key={item.key}
-                              className="flex flex-col gap-2 rounded-md bg-inner p-3"
+                              className="flex flex-col gap-2 rounded-md bg-well p-3"
                             >
                               <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0 flex-1">
-                                  <p className="font-semibold text-foreground">
+                                  <p className="font-semibold text-text">
                                     <FoodLabel value={item.name} />
                                   </p>
-                                  <p className="text-xs text-muted tabular-nums">
-                                    <span className="font-semibold text-foreground">{m.kcal} kcal</span> ·{" "}
-                                    <span className="text-ice-text">P {m.protein}g</span> ·{" "}
-                                    <span className="text-gold-text">C {m.carbs}g</span> ·{" "}
-                                    <span className="text-coral-text">{t("G", "F")} {m.fat}g</span>
+                                  <p className="text-xs text-text-3 tabular-nums">
+                                    <span className="font-semibold text-text">{m.kcal} kcal</span> ·{" "}
+                                    <span className="text-ice">P {m.protein}g</span> ·{" "}
+                                    <span className="text-gold">C {m.carbs}g</span> ·{" "}
+                                    <span className="text-coral">{t("G", "F")} {m.fat}g</span>
                                   </p>
                                 </div>
                                 <div className="flex items-center gap-0.5">
@@ -1511,7 +1511,7 @@ export function MealPlanBuilder({
           <Card>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-2 text-sm font-semibold">
-                <Utensils className="size-4 text-lime-text" />
+                <Utensils className="size-4 text-accent-text" />
                 <Text ro="Adaugă o masă nouă" en="Add a new meal" />
               </span>
               <div className="flex flex-wrap gap-1.5">
@@ -1570,7 +1570,7 @@ export function MealPlanBuilder({
                 }
               >
                 <span className="flex items-center gap-2">
-                  <UserPlus className="size-5 text-lime-text" />
+                  <UserPlus className="size-5 text-accent-text" />
                   <Text ro="Clonează & asignează unui client" en="Clone & assign to a client" />
                 </span>
               </CardTitle>
@@ -1597,12 +1597,12 @@ export function MealPlanBuilder({
       {/* Save & Delete footer */}
       <Card className="no-print">
         {initial?.id && initial.assignedClientId && status === "active" && (
-          <label className="flex items-center gap-2.5 rounded-md bg-inner px-3.5 py-3 text-sm font-medium">
+          <label className="flex items-center gap-2.5 rounded-md bg-well px-3.5 py-3 text-sm font-medium">
             <input
               type="checkbox"
               checked={notifyOnSave}
               onChange={(e) => setNotifyOnSave(e.target.checked)}
-              className="size-4 accent-[var(--lime)]"
+              className="size-4 accent-[var(--accent)]"
             />
             <Text
               ro="Trimite notificare clientului că planul alimentar a fost actualizat"
@@ -1628,8 +1628,8 @@ export function MealPlanBuilder({
         </div>
 
         {confirmDelete && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-red-soft p-3 text-sm">
-            <span className="font-semibold text-red-text">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-red-dim p-3 text-sm">
+            <span className="font-semibold text-red">
               <Text ro="Sigur vrei să ștergi definitiv acest plan alimentar?" en="Permanently delete this meal plan?" />
             </span>
             <div className="flex gap-2">

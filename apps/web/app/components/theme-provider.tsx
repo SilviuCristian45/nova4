@@ -7,8 +7,10 @@ function ThemeColor() {
   const { resolvedTheme } = useTheme();
   React.useEffect(() => {
     if (!resolvedTheme) return;
+    const canvas = getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim();
+    if (!canvas) return;
     document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => {
-      meta.content = resolvedTheme === "dark" ? "#09090b" : "#fafafa";
+      meta.content = canvas;
     });
   }, [resolvedTheme]);
   return null;

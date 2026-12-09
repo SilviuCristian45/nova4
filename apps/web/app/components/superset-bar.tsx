@@ -1,7 +1,13 @@
 "use client";
 
+// Instrument Superset & Giant Set Strip (Section 4.3):
+// L1 plate with 3px left bar in group colour (coral -> ice -> lilac -> gold, never lime).
+// Row 1: SUPERSET/GIANT SET + ROUND N + LED segments + overflow menu (rest mode Segmented + End).
+// Row 2: >=48px tall pill buttons (A1, A2...) with current/done/upcoming states.
+// Builder opens inside the Instrument Sheet primitive.
+
 import { useState } from "react";
-import { Layers, Plus, Timer, Trash2, X } from "lucide-react";
+import { Check, Layers, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import {
   createActiveSuperset,
   EXERCISES,
@@ -10,13 +16,23 @@ import {
   SUPERSET_MIN_EXERCISES,
   supersetBadgeLabel,
   supersetRoundNumber,
-  supersetTone,
   type ActiveSuperset,
 } from "@replog/shared";
 import { useLanguage } from "./language-provider";
 import { ExerciseCombobox } from "./exercise-combobox";
 import { ExerciseName } from "./exercise-name";
-import { Badge, Button, Eyebrow, IconButton, cx, type Tone } from "./ui";
+import {
+  Badge,
+  Button,
+  Eyebrow,
+  IconButton,
+  ProgressBar,
+  Segmented,
+  Sheet,
+  cx,
+  supersetGroupTone,
+  toneBar,
+} from "./ui";
 
 export function SupersetBadge({
   group,
@@ -27,12 +43,8 @@ export function SupersetBadge({
 }) {
   const label = supersetBadgeLabel(group, order);
   if (!label) return null;
-  const tone = supersetTone(group) as Tone;
-  return (
-    <Badge tone={tone} className="font-mono tracking-tight">
-      {label}
-    </Badge>
-  );
+  const tone = supersetGroupTone(group);
+  return <Badge tone={tone}>{label}</Badge>;
 }
 
 export function SupersetBar({
@@ -54,6 +66,7 @@ export function SupersetBar({
 }) {
   const { t } = useLanguage();
   const [creating, setCreating] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [draftExercises, setDraftExercises] = useState<string[]>([]);
   const [restOnlyAfterRound, setRestOnlyAfterRound] = useState(true);
 
@@ -90,6 +103,7 @@ export function SupersetBar({
   }
 
   const uniqueDraftCount = new Set(draftExercises.filter(Boolean)).size;
+  const nextGroupLetter = nextSupersetGroup(existingSets);
 
   if (active) {
     const isGiant = active.exercises.length >= 3;
@@ -98,213 +112,223 @@ export function SupersetBar({
       active.group,
       active.exercises[active.cursor] ?? currentExercise,
     );
-    const tone = supersetTone(active.group);
-    const borderClass =
-      tone === "ice"
-        ? "border-ice-border bg-ice-soft/40"
-        : tone === "lilac"
-          ? "border-lilac-border bg-lilac-soft/40"
-          : tone === "gold"
-            ? "border-gold-border bg-gold-soft/40"
-            : tone === "coral"
-              ? "border-coral-border bg-coral-soft/40"
-              : "border-lime-border bg-lime-soft/50";
+    const totalSegments = Math.max(4, round);
+    const groupTone = supersetGroupTone(active.group);
 
     return (
-      <div className={cx("flex flex-col gap-2.5 rounded-md border p-3", borderClass)}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Layers className="size-4 text-lime-text" aria-hidden="true" />
-            <span className="text-[13px] font-bold text-foreground">
-              {isGiant ? t("Giant Set", "Giant Set") : t("Superset", "Superset")} {active.group}
-            </span>
-            <Badge tone="lime">
-              {t("Runda", "Round")} {round}
-            </Badge>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onToggleRestMode}
-              className="inline-flex min-h-7 items-center gap-1 rounded-full border border-card-border bg-card px-2.5 py-0.5 text-[11px] font-semibold text-soft hover:text-foreground"
-              title={t("Comută când pornește cronometrul de pauză", "Toggle when the rest timer starts")}
-            >
-              <Timer className="size-3" aria-hidden="true" />
-              {active.restOnlyAfterRound
-                ? t("Pauză la final de rundă", "Rest after round")
-                : t("Pauză după fiecare set", "Rest every set")}
-            </button>
-            <button
-              type="button"
-              onClick={onEnd}
-              className="inline-flex min-h-7 items-center gap-1 rounded-full border border-card-border bg-card px-2.5 py-0.5 text-[11px] font-semibold text-muted hover:text-red-text"
-            >
-              <X className="size-3" aria-hidden="true" />
-              {t("Încheie", "End")}
-            </button>
-          </div>
-        </div>
+      <div className="relative overflow-hidden rounded-lg border border-line bg-plate p-4 shadow-plate">
+        {/* 3px group-colour left bar (coral -> ice -> lilac -> gold, never lime) */}
+        <span
+          aria-hidden="true"
+          className={cx("absolute inset-y-0 left-0 w-0.75", toneBar[groupTone])}
+        />
 
-        <div className="flex flex-wrap gap-1.5">
-          {active.exercises.map((ex, idx) => {
-            const isSelected = currentExercise === ex && active.cursor === idx;
-            const loggedInGroup = existingSets.filter(
-              (s) => s.supersetGroup === active.group && s.exercise === ex,
-            ).length;
-            return (
-              <button
-                key={`${ex}-${idx}`}
-                type="button"
-                onClick={() => onSelectExercise(ex, idx)}
-                className={cx(
-                  "flex min-w-0 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-left text-[12px] transition-colors",
-                  isSelected
-                    ? "border-lime-border bg-card font-semibold text-foreground ring-1 ring-lime"
-                    : "border-card-border bg-card/70 text-soft hover:border-card-border-strong",
-                )}
+        <div className="flex flex-col gap-3 pl-1">
+          {/* Row 1: group label + round + LED progress + overflow toggle */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <Eyebrow>
+                {isGiant ? "GIANT SET" : "SUPERSET"} {active.group}
+              </Eyebrow>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <span className="type-micro text-text-2">
+                {t("RUNDA", "ROUND")} {round}
+              </span>
+              <div className="w-16">
+                <ProgressBar
+                  value={round}
+                  max={totalSegments}
+                  segments={totalSegments}
+                  tone={groupTone}
+                  size="xs"
+                  label={t("Progres rundă superset", "Superset round progress")}
+                />
+              </div>
+              <IconButton
+                size="sm"
+                variant="ghost"
+                pressed={optionsOpen}
+                icon={MoreHorizontal}
+                label={t("Opțiuni superset", "Superset options")}
+                onClick={() => setOptionsOpen((v) => !v)}
+              />
+            </div>
+          </div>
+
+          {/* Overflow disclosure: rest trigger Segmented + End superset */}
+          {optionsOpen && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-y border-line py-2.5">
+              <Segmented
+                size="sm"
+                label={t("Moment pornire pauză", "Rest timer trigger")}
+                value={restOnlyAfterRound ? "round" : "set"}
+                onChange={(val) => {
+                  if ((val === "round") !== active.restOnlyAfterRound) {
+                    onToggleRestMode();
+                  }
+                }}
+                options={[
+                  { value: "round", label: t("Pauză după rundă", "After round") },
+                  { value: "set", label: t("După fiecare set", "Every set") },
+                ]}
+              />
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => {
+                  setOptionsOpen(false);
+                  onEnd();
+                }}
               >
-                <span className={cx("font-mono text-[11px] font-bold", isSelected ? "text-lime-text" : "text-muted")}>
-                  {active.group}{idx + 1}
-                </span>
-                <span className="max-w-[165px] truncate">
-                  <ExerciseName id={ex} />
-                </span>
-                <span className="font-mono text-[10.5px] text-muted tabular-nums">
-                  ({loggedInGroup})
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <p className="text-[11.5px] text-soft">
-          {t(
-            "După fiecare set salvat, logger-ul trece automat la următorul exercițiu din grup.",
-            "After each logged set, the logger automatically advances to the next exercise in the group.",
+                {t("Încheie grupul", "End group")}
+              </Button>
+            </div>
           )}
-        </p>
+
+          {/* Row 2: equal-width >=48px tall exercise pills (scroll if > 4) */}
+          <div className="flex gap-2 overflow-x-auto pb-0.5">
+            {active.exercises.map((ex, idx) => {
+              const isCurrent = currentExercise === ex && active.cursor === idx;
+              const loggedInGroup = existingSets.filter(
+                (s) => s.supersetGroup === active.group && s.exercise === ex,
+              ).length;
+              const doneThisRound = !isCurrent && loggedInGroup >= round;
+              const code = `${active.group}${idx + 1}`;
+              return (
+                <button
+                  key={`${ex}-${idx}`}
+                  type="button"
+                  onClick={() => onSelectExercise(ex, idx)}
+                  aria-current={isCurrent ? "step" : undefined}
+                  aria-label={`${code} ${ex} (${loggedInGroup})`}
+                  title={ex}
+                  className={cx(
+                    "flex min-h-12 min-w-16 flex-1 flex-col items-start justify-center rounded-md border px-2.5 py-1.5 text-left transition-[background-color,border-color] dur-base",
+                    isCurrent
+                      ? "border-accent-text bg-control ring-1 ring-accent-text"
+                      : "border-line bg-well hover:border-line-strong",
+                  )}
+                >
+                  <span className="flex w-full items-center justify-between gap-1">
+                    <span
+                      className={cx(
+                        "type-readout-s font-semibold",
+                        isCurrent ? "text-accent-text" : doneThisRound ? "text-text-3" : "text-text-2",
+                      )}
+                    >
+                      {code}
+                    </span>
+                    {doneThisRound ? (
+                      <Check className="size-3.5 shrink-0 text-text-3" strokeWidth={2} />
+                    ) : (
+                      <span className="type-micro-s text-text-3">{loggedInGroup}</span>
+                    )}
+                  </span>
+                  <span className="type-body-s w-full truncate text-text-2">
+                    <ExerciseName id={ex} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
     );
   }
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={openBuilder}
-          className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-card-border bg-inner px-3 py-1 text-[12px] font-semibold text-soft transition-colors hover:border-lime-border hover:text-lime-text active:scale-[0.98]"
-        >
-          <Layers className="size-3.5" aria-hidden="true" />
-          <span>{t("Creează Superset / Giant Set", "Create Superset / Giant Set")}</span>
-        </button>
-      </div>
+      <Button variant="secondary" size="lg" icon={Layers} onClick={openBuilder}>
+        {t("Creează Superset / Giant Set", "Create Superset / Giant Set")}
+      </Button>
 
-      {creating && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("Creează Superset / Giant Set", "Create Superset / Giant Set")}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 sm:items-center sm:p-5"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setCreating(false);
-          }}
-        >
-          <div className="flex max-h-[90dvh] w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-lg border border-card-border bg-card p-5 shadow-2xl">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex flex-col gap-0.5">
-                <Eyebrow>{t("Grupare exerciții", "Group exercises")}</Eyebrow>
-                <h2 className="text-[18px] font-bold tracking-[-0.02em] text-foreground">
-                  {draftExercises.length >= 3
-                    ? t(`Giant Set ${nextSupersetGroup(existingSets)}`, `Giant Set ${nextSupersetGroup(existingSets)}`)
-                    : t(`Superset ${nextSupersetGroup(existingSets)}`, `Superset ${nextSupersetGroup(existingSets)}`)}
-                </h2>
-              </div>
-              <IconButton plain icon={X} label={t("Închide", "Close")} onClick={() => setCreating(false)} />
-            </div>
+      <Sheet
+        open={creating}
+        onClose={() => setCreating(false)}
+        title={
+          draftExercises.length >= 3
+            ? `Giant Set ${nextGroupLetter}`
+            : `Superset ${nextGroupLetter}`
+        }
+        size="full"
+        footer={
+          <>
+            <Button variant="ghost" size="md" onClick={() => setCreating(false)}>
+              {t("Anulează", "Cancel")}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              disabled={uniqueDraftCount < SUPERSET_MIN_EXERCISES}
+              onClick={confirmSuperset}
+            >
+              {t("Pornește grupul", "Start group")}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-5">
+          <p className="type-body-s text-text-2">
+            {t(
+              "Alege 2–4 exerciții (inclusiv din grupe diferite). După fiecare set, logger-ul trece automat la următorul.",
+              "Pick 2–4 exercises (even across splits). After each logged set, the logger advances automatically.",
+            )}
+          </p>
 
-            <p className="text-[13px] text-soft">
-              {t(
-                "Alege 2–4 exerciții (inclusiv din grupe diferite, ex. Împins la piept + Ramat). După fiecare set vei trece automat la următorul.",
-                "Pick 2–4 exercises (even across splits, e.g. Bench Press + Barbell Row). After each set you'll advance automatically to the next one.",
-              )}
-            </p>
-
-            <div className="flex flex-col gap-3">
-              {draftExercises.map((ex, idx) => (
-                <div key={idx} className="flex items-end gap-2">
-                  <span className="mb-2.5 flex size-7 shrink-0 items-center justify-center rounded-sm border border-lime-border bg-lime-soft font-mono text-xs font-bold text-lime-text">
-                    {nextSupersetGroup(existingSets)}{idx + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <ExerciseCombobox
-                      exercises={EXERCISES}
-                      value={ex}
-                      onChange={(val) => updateSlot(idx, val)}
+          <div className="flex flex-col gap-3">
+            {draftExercises.map((ex, idx) => (
+              <div key={idx} className="flex items-end gap-2">
+                <span className="type-readout-s mb-1 flex size-11 shrink-0 items-center justify-center rounded-md border border-line-strong bg-well font-semibold text-text">
+                  {nextGroupLetter}
+                  {idx + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <ExerciseCombobox
+                    exercises={EXERCISES}
+                    value={ex}
+                    onChange={(val) => updateSlot(idx, val)}
+                  />
+                </div>
+                {draftExercises.length > SUPERSET_MIN_EXERCISES && (
+                  <div className="mb-0.5">
+                    <IconButton
+                      size="md"
+                      variant="ghost"
+                      icon={Trash2}
+                      label={t("Elimină exercițiul", "Remove exercise")}
+                      onClick={() => removeSlot(idx)}
                     />
                   </div>
-                  {draftExercises.length > SUPERSET_MIN_EXERCISES && (
-                    <div className="mb-1">
-                      <IconButton
-                        plain
-                        icon={Trash2}
-                        label={t("Elimină exercițiul", "Remove exercise")}
-                        onClick={() => removeSlot(idx)}
-                      />
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+                )}
+              </div>
+            ))}
+          </div>
 
-            {draftExercises.length < SUPERSET_MAX_EXERCISES && (
-              <Button variant="secondary" small icon={Plus} onClick={addSlot}>
+          {draftExercises.length < SUPERSET_MAX_EXERCISES && (
+            <div>
+              <Button variant="secondary" size="sm" icon={Plus} onClick={addSlot}>
                 {t("Adaugă încă un exercițiu (Giant Set)", "Add another exercise (Giant Set)")}
               </Button>
-            )}
-
-            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-md border border-card-border bg-inner px-3 py-2.5">
-              <span className="flex flex-col gap-0.5">
-                <span className="text-[13px] font-semibold text-foreground">
-                  {t("Pornește pauza doar la final de rundă", "Start rest timer only after full round")}
-                </span>
-                <span className="text-[11.5px] text-muted">
-                  {t(
-                    "Nu pornește cronometrul între exercițiile din același superset.",
-                    "Skips the rest timer between exercises in the same round.",
-                  )}
-                </span>
-              </span>
-              <input
-                type="checkbox"
-                checked={restOnlyAfterRound}
-                onChange={(e) => setRestOnlyAfterRound(e.target.checked)}
-                className="size-4 accent-lime"
-              />
-            </label>
-
-            {uniqueDraftCount < SUPERSET_MIN_EXERCISES && (
-              <p className="text-xs font-medium text-gold-text">
-                {t("Alege cel puțin 2 exerciții diferite.", "Choose at least 2 distinct exercises.")}
-              </p>
-            )}
-
-            <div className="flex gap-2">
-              <Button variant="secondary" onClick={() => setCreating(false)} className="flex-1">
-                {t("Anulează", "Cancel")}
-              </Button>
-              <Button
-                icon={Layers}
-                disabled={uniqueDraftCount < SUPERSET_MIN_EXERCISES}
-                onClick={confirmSuperset}
-                className="flex-1"
-              >
-                {t("Pornește", "Start")}
-              </Button>
             </div>
+          )}
+
+          <div className="flex flex-col gap-2 border-t border-line pt-4">
+            <Eyebrow>{t("CRONOMETRU PAUZĂ", "REST TIMER")}</Eyebrow>
+            <Segmented
+              size="md"
+              fit="equal"
+              label={t("Când pornește pauza", "When rest starts")}
+              value={restOnlyAfterRound ? "round" : "set"}
+              onChange={(val) => setRestOnlyAfterRound(val === "round")}
+              options={[
+                { value: "round", label: t("La final de rundă", "After full round") },
+                { value: "set", label: t("După fiecare set", "After every set") },
+              ]}
+            />
           </div>
         </div>
-      )}
+      </Sheet>
     </>
   );
 }

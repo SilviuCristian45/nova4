@@ -67,13 +67,13 @@ export function NotificationBell({ initialUnread, compact = false }: { initialUn
       title={label}
       className={
         compact
-          ? "relative inline-flex size-9 shrink-0 items-center justify-center rounded-md text-soft transition-colors hover:bg-control hover:text-foreground"
-          : "relative inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-control text-soft transition-colors hover:text-foreground active:opacity-60"
+          ? "relative inline-flex size-9 shrink-0 items-center justify-center rounded-md text-text-2 transition-colors hover:bg-control hover:text-text"
+          : "relative inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-control text-text-2 transition-colors hover:text-text active:opacity-60"
       }
     >
       <Bell className="size-[18px]" />
       {unread > 0 && (
-        <span className="absolute right-0.5 top-0.5 flex min-w-[16px] items-center justify-center rounded-full bg-coral px-1 font-mono text-[9.5px] font-bold leading-[16px] text-on-solid tabular-nums">
+        <span className="absolute right-0.5 top-0.5 flex min-w-[16px] items-center justify-center rounded-full bg-coral px-1 font-mono text-[9.5px] font-bold leading-[16px] text-accent-ink tabular-nums">
           {badgeText}
         </span>
       )}

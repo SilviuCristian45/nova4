@@ -9,11 +9,12 @@ import {
   Utensils,
 } from "lucide-react";
 import { Text } from "@/app/components/language-provider";
+import { MacroInstrument } from "@/app/components/macro-instrument";
 import { getLanguage } from "@/app/language";
 import { localDate } from "@/lib/daily-metrics";
 import { getSessionUser, serverApi } from "@/lib/api/server";
 import { getUserTargets } from "./action";
-import { Badge, Card, Eyebrow, ProgressBar, Screen, TextLink, buttonClass, cx } from "@/app/components/ui";
+import { Badge, Card, Screen, TextLink, buttonClass } from "@/app/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -84,60 +85,34 @@ export default async function MealsHubPage() {
     }
   }
 
-  const over = goal > 0 && kcal > goal;
-  const remaining = goal > 0 ? Math.abs(goal - kcal) : 0;
-  const kcalPct = goal > 0 ? Math.min(100, Math.round((kcal / goal) * 100)) : 0;
-
-  const macroCards = [
-    {
-      label: t("Proteine", "Protein"),
-      value: protein,
-      target: goalProtein,
-      tone: "coral" as const,
-      dot: "bg-coral",
-    },
-    {
-      label: t("Carbohidrați", "Carbs"),
-      value: carbs,
-      target: goalCarbs,
-      tone: "ice" as const,
-      dot: "bg-ice",
-    },
-    {
-      label: t("Grăsimi", "Fat"),
-      value: fat,
-      target: goalFat,
-      tone: "gold" as const,
-      dot: "bg-gold",
-    },
-  ];
+  const todayEyebrow = new Date().toLocaleDateString(locale, {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+  });
 
   const navTiles = [
     {
       href: "/meals/history",
       icon: CalendarDays,
-      tone: "lime" as const,
       title: t("Istoric mese", "Meal history"),
       subtitle: t("Jurnalul tău alimentar zilnic", "Your daily food diary"),
     },
     {
       href: "/meals/progress",
       icon: BarChart3,
-      tone: "ice" as const,
       title: t("Statistici & macro", "Stats & macros"),
       subtitle: t("Tendințe calorii și macronutrienți", "Calorie and macro trends"),
     },
     {
       href: "/meals/progress/targets",
       icon: Target,
-      tone: "coral" as const,
       title: t("Obiective & TDEE", "Targets & TDEE"),
       subtitle: t("Calorii și macro zilnice adaptive", "Adaptive daily macro targets"),
     },
     {
       href: "/meals/plan",
       icon: ClipboardList,
-      tone: "lilac" as const,
       title: t("Plan alimentar", "Meal plan"),
       subtitle: t("Planul de la antrenor & export PDF", "Coach meal plan & PDF export"),
     },
@@ -145,145 +120,117 @@ export default async function MealsHubPage() {
 
   return (
     <Screen
+      width="wide"
+      eyebrow={todayEyebrow}
       title={<Text ro="Nutriție" en="Nutrition" />}
-      right={
-        <Link href="/meals/insert" className={buttonClass({ small: true })}>
-          <Plus className="size-4" strokeWidth={2.4} />
-          <Text ro="Adaugă masă" en="Add meal" />
+      actions={
+        <Link href="/meals/insert" className={buttonClass({ variant: "primary", size: "md" })}>
+          <Plus className="size-4.5" strokeWidth={2} />
+          <span><Text ro="Adaugă masă" en="Add meal" /></span>
         </Link>
       }
     >
-      {/* Hero Fuel Instrument Card */}
-      <Card className="relative overflow-hidden">
-        <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3.5px] bg-lime" />
-        <div className="flex flex-wrap items-center justify-between gap-2 pl-1">
-          <div className="flex items-center gap-2">
-            <Eyebrow>{t("Calorii & macro azi", "Today's fuel")}</Eyebrow>
-            <Badge>
+      {/* Today's Macro Instrument (L2 well: 270° kcal gauge + P/C/F bars) */}
+      <Card
+        variant="rule"
+        pad="none"
+        header={{
+          title: t("Azi", "Today"),
+          meta: (
+            <Badge tone="neutral">
               {mealCount}{" "}
-              {t(mealCount === 1 ? "masă" : "mese", mealCount === 1 ? "meal" : "meals")}
+              {t(mealCount === 1 ? "MASĂ" : "MESE", mealCount === 1 ? "MEAL" : "MEALS")}
             </Badge>
-          </div>
-          <TextLink href="/meals/progress">{t("Analiză completă", "Full analytics")}</TextLink>
-        </div>
-
-        <div className="flex flex-wrap items-baseline justify-between gap-3 pl-1">
-          <p className="flex flex-wrap items-baseline gap-x-2.5">
-            <span className="text-[40px] font-bold leading-none tracking-[-0.04em] tabular-nums sm:text-[44px]">
-              {kcal.toLocaleString(locale)}
-            </span>
-            <span className="font-mono text-[13.5px] font-medium text-muted tabular-nums">
-              {goal ? `/ ${goal.toLocaleString(locale)} kcal` : "kcal"}
-            </span>
-          </p>
-          {goal > 0 && (
-            <span className={cx("font-mono text-[12px] font-semibold tabular-nums", over ? "text-red-text" : "text-lime-text")}>
-              {over
-                ? `+${remaining.toLocaleString(locale)} kcal ${t("peste", "over")}`
-                : `${remaining.toLocaleString(locale)} kcal ${t("rămase", "left")}`}
-            </span>
-          )}
-        </div>
-
-        {goal > 0 && (
-          <div className="pl-1">
-            <ProgressBar value={kcalPct} tone={over ? "red" : "lime"} />
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-2.5 pl-1 pt-1 sm:grid-cols-3">
-          {macroCards.map((macro) => {
-            const pct = macro.target > 0 ? Math.min(100, Math.round((macro.value / macro.target) * 100)) : 0;
-            return (
-              <div key={macro.label} className="flex flex-col gap-2 rounded-md border border-card-border bg-inner p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">
-                    <span className={cx("size-2 rounded-full", macro.dot)} />
-                    {macro.label}
-                  </span>
-                  {macro.target > 0 && (
-                    <span className="font-mono text-[10.5px] text-muted tabular-nums">{pct}%</span>
-                  )}
-                </div>
-                <p className="flex items-baseline gap-1 font-mono tabular-nums">
-                  <span className="text-[20px] font-bold tracking-[-0.02em] text-foreground">{macro.value}g</span>
-                  {macro.target > 0 && <span className="text-[12px] text-muted">/ {macro.target}g</span>}
-                </p>
-                {macro.target > 0 && <ProgressBar value={pct} tone={macro.tone} />}
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-card-border pl-1 pt-3.5">
-          <Link href="/meals/insert" className={buttonClass()}>
-            <Plus className="size-4" strokeWidth={2.4} />
-            <Text ro="Înregistrează o masă" en="Log a meal" />
-          </Link>
-          <Link href="/meals/history" className={buttonClass({ variant: "secondary" })}>
-            <Text ro="Vezi mesele de azi" en="View today's log" />
-            <ArrowUpRight className="size-4 text-muted" />
-          </Link>
+          ),
+          action: <TextLink href="/meals/progress">{t("Analiză completă", "Full analytics")}</TextLink>,
+        }}
+      >
+        <div className="flex flex-col gap-4 pt-3">
+          <MacroInstrument
+            kcal={kcal}
+            targetKcal={goal}
+            protein={protein}
+            targetProtein={goalProtein}
+            carbs={carbs}
+            targetCarbs={goalCarbs}
+            fat={fat}
+            targetFat={goalFat}
+            footer={
+              <>
+                <Link href="/meals/history" className={buttonClass({ variant: "secondary", size: "sm" })}>
+                  <span><Text ro="Vezi mesele de azi" en="View today's log" /></span>
+                  <ArrowUpRight className="size-4 text-text-3" strokeWidth={1.75} />
+                </Link>
+                <TextLink href="/meals/progress/targets">
+                  {t("Editează obiectivele", "Edit targets")}
+                </TextLink>
+              </>
+            }
+          />
         </div>
       </Card>
 
+      {/* Active coach meal plan (rule section) */}
       {activePlan && (
-        <Card>
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="flex flex-col gap-0.5">
-              <span className="flex items-center gap-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.09em] text-lime-text">
-                <Utensils className="size-3.5" />
-                <Text ro="Plan alimentar activ" en="Active meal plan" />
-              </span>
-              <h2 className="text-[19px] font-bold tracking-[-0.02em]">{activePlan.title}</h2>
-              <p className="text-[12.5px] text-muted">
-                {t("Antrenor", "Coach")}: <span className="font-medium text-soft">{activePlan.coachName}</span>
-              </p>
-            </div>
-            {activePlan.target_kcal !== null && <Badge tone="lime">{activePlan.target_kcal} kcal</Badge>}
+        <Card
+          variant="rule"
+          pad="none"
+          header={{
+            title: t("Plan alimentar activ", "Active meal plan"),
+            meta: activePlan.target_kcal !== null ? (
+              <Badge tone="accent">{activePlan.target_kcal} KCAL</Badge>
+            ) : undefined,
+            action: (
+              <Link href="/meals/plan" className={buttonClass({ variant: "secondary", size: "sm" })}>
+                <Utensils className="size-4" strokeWidth={1.75} />
+                <span><Text ro="Deschide & PDF" en="Open & PDF" /></span>
+              </Link>
+            ),
+          }}
+        >
+          <div className="flex flex-col gap-1 pt-2">
+            <h2 className="type-title text-text">{activePlan.title}</h2>
+            <p className="type-body-s text-text-2">
+              {t("Antrenor", "Coach")}: <span className="font-medium text-text">{activePlan.coachName}</span>
+            </p>
           </div>
-          <Link href="/meals/plan" className={buttonClass({ variant: "secondary", small: true, className: "w-fit" })}>
-            <Utensils className="size-3.5" />
-            <Text ro="Deschide planul & Export PDF" en="Open meal plan & PDF export" />
-          </Link>
         </Card>
       )}
 
-      {/* 4-Tile Quick Navigation Grid */}
-      <section aria-label={t("Secțiuni nutriție", "Nutrition sections")} className="flex flex-col gap-3">
-        <Eyebrow>{t("Instrumente nutriție", "Nutrition tools")}</Eyebrow>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {navTiles.map((tile) => {
-            const Icon = tile.icon;
-            const tint =
-              tile.tone === "lime"
-                ? "bg-lime-soft text-lime-text border-lime-border"
-                : tile.tone === "coral"
-                  ? "bg-coral-soft text-coral-text border-coral-border"
-                  : tile.tone === "ice"
-                    ? "bg-ice-soft text-ice-text border-ice-border"
-                    : "bg-lilac-soft text-lilac-text border-lilac-border";
-            return (
-              <Link
-                key={tile.href}
-                href={tile.href}
-                className="surface-card group flex flex-col gap-3 rounded-lg border border-card-border bg-card p-4 transition-colors hover:border-card-border-strong hover:bg-inner/40 active:scale-[0.99]"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className={cx("flex size-9 items-center justify-center rounded-md border", tint)}>
-                    <Icon className="size-4" strokeWidth={2} />
-                  </span>
-                  <ArrowUpRight className="size-4 text-muted transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground" />
-                </div>
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-[14.5px] font-semibold tracking-[-0.01em] text-foreground">{tile.title}</span>
-                  <span className="text-[12px] text-muted">{tile.subtitle}</span>
-                </div>
-              </Link>
-            );
-          })}
+      {/* Navigation instruments: single L1 plate divided by hairlines (Law 4: rules before boxes) */}
+      <Card
+        variant="rule"
+        pad="none"
+        header={{ title: t("Instrumente nutriție", "Nutrition tools") }}
+      >
+        <div className="pt-3">
+          <Card variant="plate" pad="none">
+            <div className="grid grid-cols-1 divide-y divide-line sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+              {navTiles.map((tile, idx) => {
+                const Icon = tile.icon;
+                return (
+                  <Link
+                    key={tile.href}
+                    href={tile.href}
+                    className={`group flex flex-col justify-between gap-3 p-4 transition-[background-color,transform] dur-fast hover:bg-control/50 active:translate-y-px sm:p-5 ${
+                      idx >= 2 ? "sm:border-t sm:border-line lg:border-t-0" : ""
+                    } ${idx % 2 === 1 ? "sm:border-l sm:border-line lg:border-l-0" : ""}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-2 text-text">
+                        <Icon className="size-4.5 shrink-0 text-text-3 group-hover:text-accent-text" strokeWidth={1.75} />
+                        <span className="type-heading text-text">{tile.title}</span>
+                      </span>
+                      <ArrowUpRight className="size-4 shrink-0 text-text-3 group-hover:text-text" strokeWidth={1.75} />
+                    </div>
+                    <span className="type-body-s text-text-2">{tile.subtitle}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          </Card>
         </div>
-      </section>
+      </Card>
     </Screen>
   );
 }

@@ -182,7 +182,7 @@ export default async function CoachClientDetailPage({
             }
           >
             <span className="flex items-center gap-2">
-              <Lock className="size-5 text-muted" />
+              <Lock className="size-5 text-text-3" />
               <Text ro="Client inactiv sau în așteptare" en="Inactive or pending client" />
             </span>
           </CardTitle>

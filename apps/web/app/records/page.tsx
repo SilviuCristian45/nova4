@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { Trophy } from "lucide-react";
 import { Text } from "@/app/components/language-provider";
 import { getLanguage } from "@/app/language";
 import { ExerciseName } from "@/app/components/exercise-name";
@@ -6,18 +8,30 @@ import { RecordShareButton } from "./record-share-button";
 import { getWeightUnit } from "@/app/units";
 import { kgToUnit } from "@/lib/units";
 import type { recordsByExercise } from "@/lib/personal-record";
+import { getSessionUser, serverApi } from "@/lib/api/server";
+import { Empty, Message, Screen, Table, type TableColumn } from "@/app/components/ui";
+import { localDate } from "@/lib/daily-metrics";
 
 type ExerciseRecord = ReturnType<typeof recordsByExercise>[number];
-import { getSessionUser, serverApi } from "@/lib/api/server";
-import { redirect } from "next/navigation";
-import { Trophy } from "lucide-react";
-import { Card, Columns, Empty, Message, Screen } from "@/app/components/ui";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+interface RecordTableRow extends ExerciseRecord {
+  rank: string;
+  dateLabel: string;
+  isRecent: boolean;
+}
+
+function daysSincePerformed(performedOn: string, todayIso: string): number {
+  const a = Date.parse(`${performedOn}T00:00:00Z`);
+  const b = Date.parse(`${todayIso}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return Infinity;
+  return Math.round((b - a) / 86_400_000);
+}
+
 export default async function RecordsPage() {
-  const { locale } = await getLanguage();
+  const { locale, t } = await getLanguage();
   const unit = await getWeightUnit();
 
   const user = await getSessionUser();
@@ -31,27 +45,117 @@ export default async function RecordsPage() {
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     return (
-      <Screen title={<Text ro="Recorduri personale" en="Personal records" />}>
-        <Message>
+      <Screen width="wide" back={false} title={<Text ro="Recorduri personale" en="Personal records" />}>
+        <Message tone="red">
           <Text ro="Eroare la încărcarea recordurilor:" en="Could not load records:" /> {message}
         </Message>
       </Screen>
     );
   }
 
-  const sortedRecords = records
+  const todayIso = localDate();
+
+  const rows: RecordTableRow[] = records
     .filter((record) => Number(record.weight) > 0)
-    .map((record) => {
+    .map((record, index) => {
       const [y, m, d] = record.performedOn.split("-").map(Number);
+      const dateObj = new Date(y, (m || 1) - 1, d || 1);
+      const isRecent = daysSincePerformed(record.performedOn, todayIso) <= 14;
       return {
         ...record,
-        date: new Date(y, m - 1, d).toLocaleDateString(locale, { month: "short", day: "numeric", year: "numeric" }),
+        rank: String(index + 1).padStart(2, "0"),
+        dateLabel: dateObj.toLocaleDateString(locale, {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        }),
+        isRecent,
       };
     });
 
+  const columns: TableColumn<RecordTableRow>[] = [
+    {
+      key: "rank",
+      header: "#",
+      numeric: true,
+      align: "left",
+      cell: (row) => <span className="text-text-3">{row.rank}</span>,
+    },
+    {
+      key: "exercise",
+      header: t("EXERCIȚIU", "EXERCISE"),
+      primary: true,
+      cell: (row) => (
+        <span className="inline-flex items-center gap-2">
+          {row.isRecent && (
+            <span
+              aria-label={t("PR recent (ultimele 14 zile)", "Recent PR (last 14 days)")}
+              className="size-1.5 shrink-0 rounded-full bg-accent"
+            />
+          )}
+          <span className="font-medium text-text">
+            <ExerciseName id={row.exercise} />
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: "bestSet",
+      header: t("CEL MAI BUN SET", "BEST SET"),
+      numeric: true,
+      cell: (row) => (
+        <span>
+          {kgToUnit(Number(row.weight), unit).toLocaleString(locale)} {unit} × {row.reps}
+        </span>
+      ),
+    },
+    {
+      key: "e1rm",
+      header: "E1RM",
+      numeric: true,
+      cell: (row) => (
+        <span className="type-readout font-semibold text-text">
+          {kgToUnit(row.oneRM, unit).toLocaleString(locale)}{" "}
+          <span className="type-micro-s text-text-3">{unit.toUpperCase()}</span>
+        </span>
+      ),
+    },
+    {
+      key: "date",
+      header: t("DATĂ", "DATE"),
+      align: "right",
+      cell: (row) => <span className="type-micro text-text-3">{row.dateLabel}</span>,
+    },
+    {
+      key: "actions",
+      header: "",
+      align: "right",
+      cell: (row) => (
+        <div className="inline-flex items-center justify-end gap-1">
+          <ExerciseGifButton exercise={row.exercise} compact />
+          <RecordShareButton
+            record={{
+              exercise: row.exercise,
+              weightKg: Number(row.weight),
+              reps: row.reps,
+              oneRmKg: row.oneRM,
+              rir: row.rir,
+              performedOn: row.performedOn,
+            }}
+          />
+        </div>
+      ),
+    },
+  ];
+
   return (
-    <Screen title={<Text ro="Recorduri personale" en="Personal records" />}>
-      {sortedRecords.length === 0 ? (
+    <Screen
+      width="wide"
+      back={false}
+      eyebrow={`${rows.length} ${t("EXERCIȚII CU PR", "RECORDED LIFTS")}`}
+      title={<Text ro="Recorduri personale" en="Personal records" />}
+    >
+      {rows.length === 0 ? (
         <Empty icon={Trophy}>
           <Text
             ro="Nu ai setat încă niciun record. Înregistrează primul tău antrenament!"
@@ -59,68 +163,20 @@ export default async function RecordsPage() {
           />
         </Empty>
       ) : (
-        <Columns three>
-          {sortedRecords.map((record, index) => (
-            <Card key={record.exercise}>
-              <div className="flex items-start justify-between gap-2.5">
-                <h2 className="min-w-0 flex-1 break-words text-[17px] font-medium">
-                  <ExerciseName id={record.exercise} />
-                </h2>
-                <div className="flex shrink-0 items-center gap-1">
-                  <RecordShareButton
-                    record={{
-                      exercise: record.exercise,
-                      weightKg: Number(record.weight),
-                      reps: record.reps,
-                      oneRmKg: record.oneRM,
-                      rir: record.rir,
-                      performedOn: record.performedOn,
-                    }}
-                  />
-                  <ExerciseGifButton exercise={record.exercise} compact />
-                  {index < 3 && (
-                    <span
-                      className={`flex h-[30px] min-w-[30px] shrink-0 items-center justify-center rounded-full px-2 text-xs font-bold tabular-nums ${index === 0 ? "bg-lime text-on-solid" : "bg-control text-soft"}`}
-                    >
-                      {index + 1}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-end justify-between gap-3">
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-[13px] font-medium text-muted">
-                    <Text ro="Cel mai bun set" en="Best set" />
-                  </span>
-                  <span className="text-[20px] font-semibold tabular-nums">
-                    {kgToUnit(Number(record.weight), unit).toLocaleString(locale)}{" "}
-                    <span className="text-sm font-normal text-muted">{unit} ×</span> {record.reps}
-                  </span>
-                  <span className="text-xs text-muted tabular-nums">
-                    {record.rir === null ? "–" : `${record.rir} RIR`} · {record.date}
-                  </span>
-                </div>
-                <div className="flex flex-col items-end gap-0.5 text-right">
-                  <span className="text-[13px] font-medium text-muted">
-                    <Text ro="1RM estimat" en="Est. 1RM" />
-                  </span>
-                  <span className="text-[32px] font-bold leading-none tracking-[-1px] text-lime-text tabular-nums">
-                    {kgToUnit(record.oneRM, unit).toLocaleString(locale)}{" "}
-                    <span className="text-sm font-normal text-muted">{unit}</span>
-                  </span>
-                </div>
-              </div>
-            </Card>
-          ))}
-        </Columns>
-      )}
-      {sortedRecords.length > 0 && (
-        <p className="px-1 text-xs leading-[17px] text-muted">
-          <Text
-            ro="1RM (o repetare maximă) este doar o estimare matematică bazată pe cel mai bun set al tău. Nu încerca niciodată greutatea maximă estimată fără o încălzire completă și progresivă!"
-            en="1RM (one rep max) is only a mathematical estimate based on your best set. Never attempt the estimated maximum weight without a full, progressive warmup!"
+        <>
+          <Table
+            caption={t("Tabel recorduri personale", "Personal records table")}
+            columns={columns}
+            rows={rows}
+            rowKey={(row) => row.exercise}
           />
-        </p>
+          <p className="type-body-s border-t border-line pt-4 text-text-3">
+            <Text
+              ro="1RM (o repetare maximă) este o estimare matematică bazată pe cel mai bun set al tău. Nu încerca niciodată greutatea maximă estimată fără o încălzire completă și progresivă."
+              en="1RM (one rep max) is a mathematical estimate based on your best set. Never attempt the estimated maximum weight without a full, progressive warmup."
+            />
+          </p>
+        </>
       )}
     </Screen>
   );

@@ -1,7 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Calculator, Check, ChevronDown, Minus, Plus, Settings2, X } from "lucide-react";
+// Instrument Plate Calculator Sheet (Section 4.3):
+// Full-height mobile sheet / lg desktop modal, Target NumberWell lg, scrollable Bar preset Segmented with AUTO badge,
+// symmetrical barbell SVG reading calibrated plate colours & ratios from lib/plates.ts (labels only when >=14px wide),
+// PER SIDE + TOTAL + gold CLOSEST readouts, persisted 40px plate inventory chips, 1-tap Apply footer.
+
+import { useMemo, useState } from "react";
+import { Disc3 } from "lucide-react";
 import {
   ALL_PLATES_KG,
   ALL_PLATES_LB,
@@ -10,103 +15,208 @@ import {
   calculatePlates,
   DEFAULT_PLATE_PREFS,
   parsePlatePrefs,
-  plateVisualSpec,
   suggestBarPreset,
   type BarPresetId,
   type PlateCalculatorPrefs,
-  type PlateVisualSpec,
 } from "@replog/shared";
+import { getPlateVisualSpec, PLATE_MIN_LABEL_WIDTH_PX } from "@/lib/plates";
 import { useLanguage } from "./language-provider";
 import { useUnits } from "./units-provider";
-import { Badge, Button, Eyebrow, Field, IconButton, Input, cx } from "./ui";
+import {
+  Badge,
+  Button,
+  Card,
+  Eyebrow,
+  IconButton,
+  NumberWell,
+  Readout,
+  Segmented,
+  Sheet,
+  cx,
+} from "./ui";
 
 const PREFS_KEY = "replog_plate_prefs_v1";
 
-const PLATE_FILL: Record<PlateVisualSpec["tone"], string> = {
-  red: "var(--color-red)",
-  ice: "var(--color-ice)",
-  gold: "var(--color-gold)",
-  lime: "var(--color-lime)",
-  lilac: "var(--color-lilac)",
-  coral: "var(--color-coral)",
-  muted: "var(--color-muted)",
-};
+export function readPlatePrefs(): PlateCalculatorPrefs {
+  if (typeof window === "undefined") return DEFAULT_PLATE_PREFS;
+  try {
+    return parsePlatePrefs(localStorage.getItem(PREFS_KEY));
+  } catch {
+    return DEFAULT_PLATE_PREFS;
+  }
+}
 
-function buildPlateNodes(platesPerSide: number[], unit: "kg" | "lb", barY: number, maxHeight: number) {
-  let cursorX = 78;
-  const nodes: { key: string; x: number; y: number; w: number; h: number; fill: string; weight: number }[] = [];
-  for (let idx = 0; idx < platesPerSide.length && idx < 10; idx++) {
-    const weight = platesPerSide[idx];
-    const spec = plateVisualSpec(weight, unit);
+// Section 3.6: Weight step = smallest available plate pair from inventory (default 2.5 kg / 5 lb).
+export function readSmallestPlatePairStep(unit: "kg" | "lb"): number {
+  const prefs = readPlatePrefs();
+  const list = unit === "lb" ? prefs.platesLb : prefs.platesKg;
+  if (!list.length) return unit === "lb" ? 5 : 2.5;
+  const smallest = Math.min(...list);
+  return Math.round(smallest * 2 * 100) / 100;
+}
+
+interface PlateSvgNode {
+  key: string;
+  leftX: number;
+  rightX: number;
+  y: number;
+  w: number;
+  h: number;
+  fill: string;
+  ink: string;
+  bordered?: boolean;
+  weight: number;
+  delayMs: number;
+}
+
+function buildSymmetricalPlates(
+  platesPerSide: number[],
+  unit: "kg" | "lb",
+  barY: number,
+  maxHeight: number,
+): PlateSvgNode[] {
+  const maxWidth = 24;
+  const gap = 2;
+  const rightStart = 324;
+  const leftStart = 136;
+
+  let cursorRight = rightStart;
+  let cursorLeft = leftStart;
+  const nodes: PlateSvgNode[] = [];
+
+  for (let i = 0; i < platesPerSide.length && i < 8; i++) {
+    const weight = platesPerSide[i];
+    const spec = getPlateVisualSpec(weight, unit);
     const h = Math.round(maxHeight * spec.heightRatio);
-    const w = spec.widthPx + 4;
+    const w = Math.max(8, Math.round(maxWidth * spec.widthRatio));
     const y = barY - h / 2;
-    nodes.push({ key: `${weight}-${idx}`, x: cursorX, y, w, h, fill: PLATE_FILL[spec.tone], weight });
-    cursorX += w + 3;
+    cursorLeft -= w;
+
+    nodes.push({
+      key: `${weight}-${i}`,
+      leftX: cursorLeft,
+      rightX: cursorRight,
+      y,
+      w,
+      h,
+      fill: spec.fill,
+      ink: spec.ink,
+      bordered: spec.bordered,
+      weight,
+      delayMs: i * 20,
+    });
+
+    cursorRight += w + gap;
+    cursorLeft -= gap;
   }
   return nodes;
 }
 
-function BarbellVisual({
+function BarbellSvgDiagram({
   platesPerSide,
   unit,
+  targetKey,
 }: {
   platesPerSide: number[];
   unit: "kg" | "lb";
+  targetKey: string;
 }) {
-  const maxHeight = 96;
-  const barY = 58;
-  const nodes = buildPlateNodes(platesPerSide, unit, barY, maxHeight);
+  const { t } = useLanguage();
+  const barY = 90;
+  const maxHeight = 140;
+  const nodes = buildSymmetricalPlates(platesPerSide, unit, barY, maxHeight);
 
   return (
-    <div className="flex flex-col items-center gap-2 rounded-lg border border-card-border bg-inner px-3 py-4">
+    <Card variant="well" pad="md" className="items-center justify-center">
       <svg
-        viewBox="0 0 320 116"
-        className="h-[116px] w-full max-w-[320px]"
+        key={targetKey}
+        viewBox="0 0 460 180"
+        className="h-40 w-full lg:h-52"
         role="img"
-        aria-label="Barbell plate diagram"
+        aria-label={t("Diagramă simetrică bară și discuri", "Symmetrical barbell plate diagram")}
       >
-        {/* Center shaft */}
-        <rect x="12" y={barY - 5} width="296" height="10" rx="5" fill="var(--color-control)" />
-        {/* Inner collar stop */}
-        <rect x="66" y={barY - 14} width="8" height="28" rx="2" fill="var(--color-muted)" />
-        {/* Plates stacked outwards from collar */}
-        {nodes.map((n) => (
-          <g key={n.key}>
-            <rect
-              x={n.x}
-              y={n.y}
-              width={n.w}
-              height={n.h}
-              rx="3"
-              fill={n.fill}
-              stroke="var(--color-background)"
-              strokeWidth="1.2"
-            />
-            {n.w >= 13 && n.h >= 44 && (
-              <text
-                x={n.x + n.w / 2}
-                y={barY + 3}
-                textAnchor="middle"
-                fontSize="8.5"
-                fontWeight="700"
-                fill="#09090b"
-                fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-              >
-                {n.weight}
-              </text>
-            )}
-          </g>
-        ))}
-        {/* End sleeve cap */}
-        <rect x="296" y={barY - 7} width="12" height="14" rx="3" fill="var(--color-muted)" opacity="0.55" />
+        {/* Shaft (6px text-3) */}
+        <rect x="14" y={barY - 3} width="432" height="6" rx="2" fill="var(--text-3)" />
+        {/* Sleeves (10px text-2) */}
+        <rect x="14" y={barY - 5} width="122" height="10" rx="2" fill="var(--text-2)" />
+        <rect x="324" y={barY - 5} width="122" height="10" rx="2" fill="var(--text-2)" />
+        {/* Inner collars (4px blocks) */}
+        <rect x="136" y={barY - 14} width="4" height="28" rx="1" fill="var(--text-2)" />
+        <rect x="320" y={barY - 14} width="4" height="28" rx="1" fill="var(--text-2)" />
+
+        {/* Symmetrical calibrated plates */}
+        {nodes.map((node) => {
+          const showLabel = node.w >= PLATE_MIN_LABEL_WIDTH_PX;
+          return (
+            <g
+              key={node.key}
+              className="animate-plate-in"
+              style={{ animationDelay: `${node.delayMs}ms` }}
+            >
+              {/* Left plate */}
+              <rect
+                x={node.leftX}
+                y={node.y}
+                width={node.w}
+                height={node.h}
+                rx="2"
+                fill={node.fill}
+                stroke={node.bordered ? "var(--line-strong)" : undefined}
+                strokeWidth={node.bordered ? 1 : 0}
+              />
+              {/* 1px top specular line */}
+              <rect x={node.leftX + 1} y={node.y} width={Math.max(0, node.w - 2)} height="1" fill="var(--specular)" />
+              {showLabel && (
+                <text
+                  x={node.leftX + node.w / 2}
+                  y={barY}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  transform={`rotate(-90 ${node.leftX + node.w / 2} ${barY})`}
+                  fontSize="9.5"
+                  fontWeight="600"
+                  fill={node.ink}
+                  fontFamily="var(--font-mono)"
+                >
+                  {node.weight}
+                </text>
+              )}
+
+              {/* Right plate */}
+              <rect
+                x={node.rightX}
+                y={node.y}
+                width={node.w}
+                height={node.h}
+                rx="2"
+                fill={node.fill}
+                stroke={node.bordered ? "var(--line-strong)" : undefined}
+                strokeWidth={node.bordered ? 1 : 0}
+              />
+              <rect x={node.rightX + 1} y={node.y} width={Math.max(0, node.w - 2)} height="1" fill="var(--specular)" />
+              {showLabel && (
+                <text
+                  x={node.rightX + node.w / 2}
+                  y={barY}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  transform={`rotate(-90 ${node.rightX + node.w / 2} ${barY})`}
+                  fontSize="9.5"
+                  fontWeight="600"
+                  fill={node.ink}
+                  fontFamily="var(--font-mono)"
+                >
+                  {node.weight}
+                </text>
+              )}
+            </g>
+          );
+        })}
       </svg>
-      {platesPerSide.length > 10 && (
-        <span className="font-mono text-[11px] text-muted">
-          +{platesPerSide.length - 10}
-        </span>
+      {platesPerSide.length > 8 && (
+        <span className="type-micro-s text-text-3">+{platesPerSide.length - 8}</span>
       )}
-    </div>
+    </Card>
   );
 }
 
@@ -114,26 +224,34 @@ export function PlateCalculatorButton({
   exercise,
   currentWeight,
   onApply,
+  compactIcon = false,
 }: {
   exercise?: string | null;
   currentWeight: string;
   onApply: (weightInDisplayUnit: string) => void;
+  compactIcon?: boolean;
 }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label={t("Calculator de discuri", "Plate calculator")}
-        title={t("Calculator de discuri", "Plate calculator")}
-        className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-card-border bg-inner px-2.5 py-1 text-[11.5px] font-semibold text-soft transition-colors hover:border-lime-border hover:text-lime-text active:scale-[0.98]"
-      >
-        <Calculator className="size-3.5" aria-hidden="true" />
-        <span>{t("Discuri", "Plates")}</span>
-      </button>
+      {compactIcon ? (
+        <IconButton
+          size="sm"
+          variant="ghost"
+          icon={Disc3}
+          label={t("Discuri", "Plates")}
+          onClick={(event) => {
+            event.stopPropagation();
+            setOpen(true);
+          }}
+        />
+      ) : (
+        <Button variant="secondary" size="md" icon={Disc3} onClick={() => setOpen(true)}>
+          {t("Discuri", "Plates")}
+        </Button>
+      )}
       {open && (
         <PlateCalculatorModal
           exercise={exercise}
@@ -163,29 +281,15 @@ export function PlateCalculatorModal({
   const { t, language } = useLanguage();
   const { unit } = useUnits();
 
-  const [prefs, setPrefs] = useState<PlateCalculatorPrefs>(() => {
-    try {
-      return parsePlatePrefs(localStorage.getItem(PREFS_KEY));
-    } catch {
-      return DEFAULT_PLATE_PREFS;
-    }
+  const [prefs, setPrefs] = useState<PlateCalculatorPrefs>(() => readPlatePrefs());
+  const autoPreset = useMemo(() => suggestBarPreset(exercise), [exercise]);
+  const [preset, setPreset] = useState<BarPresetId>(autoPreset);
+  const [customBar, setCustomBar] = useState<number>(() => (unit === "lb" ? 45 : 20));
+  const [targetNum, setTargetNum] = useState<number>(() => {
+    const parsed = Number(initialWeight.replace(",", "."));
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    return unit === "lb" ? 135 : 60;
   });
-  const [preset, setPreset] = useState<BarPresetId>(() => suggestBarPreset(exercise));
-  const [customBar, setCustomBar] = useState(() => (unit === "lb" ? "45" : "20"));
-  const [target, setTarget] = useState(() => {
-    const parsed = Number(initialWeight);
-    if (Number.isFinite(parsed) && parsed > 0) return String(parsed);
-    return unit === "lb" ? "135" : "60";
-  });
-  const [showConfig, setShowConfig] = useState(false);
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   function updatePrefs(next: PlateCalculatorPrefs) {
     setPrefs(next);
@@ -196,27 +300,21 @@ export function PlateCalculatorModal({
     }
   }
 
-  const barWeight = barPresetWeight(preset, unit, prefs, Number(customBar) || 0);
+  const barWeight = barPresetWeight(preset, unit, prefs, customBar);
   const availablePlates = unit === "lb" ? prefs.platesLb : prefs.platesKg;
   const allPlates = unit === "lb" ? ALL_PLATES_LB : ALL_PLATES_KG;
-  const numericTarget = Number(target) || 0;
-  const step = unit === "lb" ? 5 : 2.5;
+  const step = availablePlates.length > 0 ? Math.min(...availablePlates) * 2 : unit === "lb" ? 5 : 2.5;
 
   const result = useMemo(
     () =>
       calculatePlates({
-        targetWeight: numericTarget,
+        targetWeight: targetNum,
         barWeight,
         availablePlates,
         unit,
       }),
-    [numericTarget, barWeight, availablePlates, unit],
+    [targetNum, barWeight, availablePlates, unit],
   );
-
-  function nudgeTarget(delta: number) {
-    const next = Math.max(0, Math.round((numericTarget + delta) * 100) / 100);
-    setTarget(String(next));
-  }
 
   function togglePlate(plate: number) {
     const current = unit === "lb" ? prefs.platesLb : prefs.platesKg;
@@ -226,278 +324,191 @@ export function PlateCalculatorModal({
       ? current.filter((p) => p !== plate)
       : [...current, plate].sort((a, b) => b - a);
     updatePrefs(
-      unit === "lb"
-        ? { ...prefs, platesLb: updated }
-        : { ...prefs, platesKg: updated },
+      unit === "lb" ? { ...prefs, platesLb: updated } : { ...prefs, platesKg: updated },
     );
   }
 
-  function updateSmithBar(value: string) {
-    const n = Number(value);
-    if (!Number.isFinite(n) || n < 0 || n > (unit === "lb" ? 110 : 50)) return;
+  function updateSmithBar(next: number) {
+    const clamped = Math.max(0, Math.min(unit === "lb" ? 110 : 50, next));
     updatePrefs(
-      unit === "lb"
-        ? { ...prefs, smithWeightLb: n }
-        : { ...prefs, smithWeightKg: n },
+      unit === "lb" ? { ...prefs, smithWeightLb: clamped } : { ...prefs, smithWeightKg: clamped },
     );
   }
 
-  const presetLabel = (id: Exclude<BarPresetId, "custom">) => {
-    const found = BAR_PRESETS.find((b) => b.id === id);
-    if (!found) return id;
-    if (id === "smith") return `Smith (${barPresetWeight("smith", unit, prefs)} ${unit})`;
-    if (unit === "lb") {
-      return `${found.labelEn.split("(")[0].trim()} (${found.weightLb} lb)`;
-    }
-    return language === "ro" ? found.labelRo : found.labelEn;
-  };
+  const presetOptions = useMemo(() => {
+    const base = BAR_PRESETS.map((b) => {
+      const weightVal = b.id === "smith" ? barPresetWeight("smith", unit, prefs) : unit === "lb" ? b.weightLb : b.weightKg;
+      const shortName =
+        b.id === "olympic_20"
+          ? `${t("Olimpică", "Olympic")} ${weightVal}`
+          : b.id === "womens_15"
+            ? `${weightVal}`
+            : b.id === "ez_bar"
+              ? `EZ ${weightVal}`
+              : b.id === "trap_bar"
+                ? `Trap ${weightVal}`
+                : b.id === "smith"
+                  ? `Smith ${weightVal}`
+                  : `${t("Fără bară", "Plate-loaded")} 0`;
+      return { value: b.id as BarPresetId, label: shortName };
+    });
+    return [...base, { value: "custom" as BarPresetId, label: t("Custom", "Custom") }];
+  }, [unit, prefs, t]);
+
+  const isExact = result.status === "ok" || result.status === "bar_only";
+  const diff = Math.round((result.loadedTotal - result.targetWeight) * 100) / 100;
+
+  const perSideFormatted =
+    result.expandedPerSide.length > 0
+      ? result.expandedPerSide
+          .map((p) => (language === "ro" ? String(p).replace(".", ",") : String(p)))
+          .join(" + ")
+      : t("Doar bara", "Bar only");
+
+  const loadedDisplay =
+    language === "ro" ? String(result.loadedTotal).replace(".", ",") : String(result.loadedTotal);
+  const diffDisplay =
+    language === "ro" ? String(Math.abs(diff)).replace(".", ",") : String(Math.abs(diff));
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={t("Calculator de discuri", "Plate calculator")}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 sm:items-center sm:p-5"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <Sheet
+      open
+      onClose={onClose}
+      title={t("Calculator de discuri", "Plate calculator")}
+      size="full"
+      desktopSize="lg"
+      footer={
+        <Button
+          variant="primary"
+          size="lg"
+          block
+          onClick={() => onApply(String(result.loadedTotal))}
+        >
+          {t(`Folosește ${loadedDisplay} ${unit}`, `Use ${loadedDisplay} ${unit}`)}
+        </Button>
+      }
     >
-      <div className="flex max-h-[90dvh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-lg border border-card-border bg-card p-5 shadow-2xl">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex flex-col gap-0.5">
-            <Eyebrow>{t("Calculator de discuri", "Plate calculator")}</Eyebrow>
-            <h2 className="text-[18px] font-bold tracking-[-0.02em] text-foreground">
-              {result.loadedTotal} {unit}
-            </h2>
-          </div>
-          <div className="flex items-center gap-1">
-            <IconButton
-              plain
-              icon={Settings2}
-              label={t("Configurează discurile", "Configure plates")}
-              onClick={() => setShowConfig((v) => !v)}
-            />
-            <IconButton plain icon={X} label={t("Închide", "Close")} onClick={onClose} />
-          </div>
-        </div>
+      <div className="flex flex-col gap-5">
+        {/* 1. Target NumberWell lg */}
+        <NumberWell
+          label={t("GREUTATE ȚINTĂ", "TARGET WEIGHT")}
+          unit={unit.toUpperCase()}
+          value={targetNum}
+          onChange={setTargetNum}
+          step={step}
+          min={0}
+          max={1000}
+          precision={2}
+          size="lg"
+          onSubmit={() => onApply(String(result.loadedTotal))}
+        />
 
-        {/* Target weight input + quick +/- */}
-        <div className="flex items-end gap-2">
-          <IconButton
-            icon={Minus}
-            label={`-${step} ${unit}`}
-            onClick={() => nudgeTarget(-step)}
-          />
-          <Field label={`${t("Greutate țintă", "Target weight")} (${unit})`} htmlFor="plate-target" className="flex-1">
-            <Input
-              id="plate-target"
-              big
-              center
-              compact
-              type="number"
-              inputMode="decimal"
-              step="0.5"
-              min={0}
-              max={1000}
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-            />
-          </Field>
-          <IconButton
-            icon={Plus}
-            label={`+${step} ${unit}`}
-            onClick={() => nudgeTarget(step)}
-          />
-        </div>
-
-        {/* Bar preset selector */}
-        <div className="flex flex-col gap-1.5">
-          <Eyebrow>{t("Tip bară", "Bar type")}</Eyebrow>
-          <div className="flex flex-wrap gap-1.5">
-            {BAR_PRESETS.map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                onClick={() => setPreset(b.id)}
-                className={cx(
-                  "rounded-full border px-2.5 py-1 text-[12px] font-semibold transition-colors",
-                  preset === b.id
-                    ? "border-lime-border bg-lime-soft text-lime-text"
-                    : "border-card-border bg-inner text-soft hover:border-card-border-strong",
-                )}
-              >
-                {presetLabel(b.id)}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setPreset("custom")}
-              className={cx(
-                "rounded-full border px-2.5 py-1 text-[12px] font-semibold transition-colors",
-                preset === "custom"
-                  ? "border-lime-border bg-lime-soft text-lime-text"
-                  : "border-card-border bg-inner text-soft hover:border-card-border-strong",
-              )}
-            >
-              {t("Altă bară", "Custom")}
-            </button>
+        {/* 2. Bar preset row */}
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <Eyebrow>{t("TIP BARĂ", "BAR PRESET")}</Eyebrow>
+            {preset === autoPreset && <Badge tone="outline">AUTO</Badge>}
           </div>
-          {preset === "custom" && (
-            <div className="mt-1 flex items-center gap-2">
-              <span className="text-xs text-muted">{t("Greutate bară", "Bar weight")} ({unit}):</span>
-              <div className="w-24">
-                <Input
-                  compact
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  max={100}
-                  step="0.5"
-                  value={customBar}
-                  onChange={(e) => setCustomBar(e.target.value)}
-                />
-              </div>
-            </div>
-          )}
+          <Segmented
+            size="sm"
+            scroll
+            label={t("Tip bară", "Bar preset")}
+            value={preset}
+            onChange={(val) => setPreset(val as BarPresetId)}
+            options={presetOptions}
+          />
           {preset === "smith" && (
-            <div className="mt-1 flex items-center gap-2">
-              <span className="text-xs text-muted">{t("Greutate bară Smith", "Smith bar weight")} ({unit}):</span>
-              <div className="w-24">
-                <Input
-                  compact
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  max={unit === "lb" ? 110 : 50}
-                  step="0.5"
-                  value={String(unit === "lb" ? prefs.smithWeightLb : prefs.smithWeightKg)}
-                  onChange={(e) => updateSmithBar(e.target.value)}
-                />
-              </div>
-            </div>
+            <NumberWell
+              label={t("GREUTATE BARĂ SMITH", "SMITH BAR WEIGHT")}
+              unit={unit.toUpperCase()}
+              value={unit === "lb" ? prefs.smithWeightLb : prefs.smithWeightKg}
+              onChange={updateSmithBar}
+              step={unit === "lb" ? 5 : 1}
+              min={0}
+              max={unit === "lb" ? 110 : 50}
+              precision={1}
+              size="md"
+            />
+          )}
+          {preset === "custom" && (
+            <NumberWell
+              label={t("GREUTATE BARĂ CUSTOM", "CUSTOM BAR WEIGHT")}
+              unit={unit.toUpperCase()}
+              value={customBar}
+              onChange={setCustomBar}
+              step={unit === "lb" ? 2.5 : 1}
+              min={0}
+              max={unit === "lb" ? 150 : 70}
+              precision={1}
+              size="md"
+            />
           )}
         </div>
 
-        {/* Visual barbell */}
-        <BarbellVisual platesPerSide={result.expandedPerSide} unit={unit} />
+        {/* 3. Symmetrical calibrated barbell SVG */}
+        <BarbellSvgDiagram
+          platesPerSide={result.expandedPerSide}
+          unit={unit}
+          targetKey={`${result.loadedTotal}-${barWeight}-${unit}`}
+        />
 
-        {/* Textual plate breakdown */}
-        <div className="flex flex-col gap-2 rounded-md border border-card-border bg-inner p-3">
-          {result.status === "below_bar" ? (
-            <p className="text-sm font-medium text-gold-text">
-              {t(
-                `Greutatea țintă (${result.targetWeight} ${unit}) este mai mică decât bara (${result.barWeight} ${unit}).`,
-                `Target weight (${result.targetWeight} ${unit}) is lighter than the bar (${result.barWeight} ${unit}).`,
-              )}
-            </p>
-          ) : result.platesPerSide.length === 0 ? (
-            <p className="text-sm font-medium text-soft">
-              {t("Doar bara goală — fără discuri.", "Empty bar only — no plates needed.")}
-            </p>
-          ) : (
-            <>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-[0.06em] text-muted">
-                  {t("Pe fiecare parte", "Each side")}
-                </span>
-                <span className="font-mono text-xs font-semibold text-foreground tabular-nums">
-                  {result.perSideTotal} {unit} / {t("parte", "side")}
-                </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {result.platesPerSide.map((p) => (
-                  <Badge key={p.weight} tone={plateVisualSpec(p.weight, unit).tone === "muted" ? undefined : (plateVisualSpec(p.weight, unit).tone as "lime" | "ice" | "gold" | "lilac" | "coral" | "red")}>
-                    <span className="font-mono tabular-nums">
-                      {p.count} × {p.weight} {unit}
-                    </span>
-                  </Badge>
-                ))}
-              </div>
-              <p className="font-mono text-[11.5px] text-muted tabular-nums">
-                {t("Bară", "Bar")} {result.barWeight} + 2 × {result.perSideTotal} = {result.loadedTotal} {unit}
-              </p>
-            </>
-          )}
-
-          {result.status === "remainder" && (
-            <div className="mt-1 flex flex-col gap-1.5 border-t border-line pt-2">
-              <p className="text-xs font-medium text-gold-text">
-                {t(
-                  `Nu se poate obține exact ${result.targetWeight} ${unit} cu discurile selectate (rest ${result.remainderPerSide} ${unit}/parte).`,
-                  `Cannot load ${result.targetWeight} ${unit} exactly with selected plates (${result.remainderPerSide} ${unit}/side short).`,
-                )}
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setTarget(String(result.nearestLower))}
-                  className="rounded-full border border-card-border bg-card px-2.5 py-1 font-mono text-xs font-semibold text-foreground hover:border-lime-border"
-                >
-                  {t("Apropie jos", "Round down")}: {result.nearestLower} {unit}
-                </button>
-                {result.nearestUpper !== null && (
-                  <button
-                    type="button"
-                    onClick={() => setTarget(String(result.nearestUpper))}
-                    className="rounded-full border border-card-border bg-card px-2.5 py-1 font-mono text-xs font-semibold text-foreground hover:border-lime-border"
-                  >
-                    {t("Apropie sus", "Round up")}: {result.nearestUpper} {unit}
-                  </button>
-                )}
-              </div>
+        {/* 4. Readouts: PER SIDE, TOTAL, and gold CLOSEST when unreachable */}
+        <Card variant="well" pad="none">
+          <div className="grid grid-cols-1 divide-y divide-line sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+            <div className="flex flex-col gap-1 p-4">
+              <Readout
+                label={t("PE FIECARE PARTE", "PER SIDE")}
+                value={language === "ro" ? String(result.perSideTotal).replace(".", ",") : result.perSideTotal}
+                unit={unit.toUpperCase()}
+                size="m"
+              />
+              <span className="type-readout-s text-text-2">{perSideFormatted}</span>
             </div>
-          )}
-        </div>
-
-        {/* Optional gym plate inventory config */}
-        {showConfig && (
-          <div className="flex flex-col gap-2 rounded-md border border-card-border bg-inner p-3">
-            <div className="flex items-center justify-between">
-              <Eyebrow>{t("Discuri disponibile în sală", "Available gym plates")}</Eyebrow>
-              <button
-                type="button"
-                onClick={() => setShowConfig(false)}
-                className="text-xs font-semibold text-lime-text"
-              >
-                <ChevronDown className="size-4 rotate-180" />
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {allPlates.map((plate) => {
-                const active = availablePlates.includes(plate);
-                return (
-                  <button
-                    key={plate}
-                    type="button"
-                    onClick={() => togglePlate(plate)}
-                    className={cx(
-                      "rounded-full border px-2.5 py-1 font-mono text-xs font-semibold tabular-nums transition-colors",
-                      active
-                        ? "border-lime-border bg-lime-soft text-lime-text"
-                        : "border-card-border bg-card text-muted line-through",
-                    )}
-                  >
-                    {plate} {unit}
-                  </button>
-                );
-              })}
+            <div className="flex flex-col gap-1 p-4">
+              <Readout
+                label={isExact ? "TOTAL" : t("CEL MAI APROPIAT", "CLOSEST")}
+                value={loadedDisplay}
+                unit={unit.toUpperCase()}
+                tone={isExact ? undefined : "gold"}
+                delta={
+                  !isExact
+                    ? `${diff > 0 ? "+" : "−"}${diffDisplay} ${unit.toUpperCase()}`
+                    : `${t("BARĂ", "BAR")} ${barWeight} ${unit.toUpperCase()}`
+                }
+                deltaTone={isExact ? "neutral" : "risk"}
+                size="m"
+              />
             </div>
           </div>
-        )}
+        </Card>
 
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={onClose} className="flex-1">
-            {t("Închide", "Close")}
-          </Button>
-          <Button
-            icon={Check}
-            onClick={() => onApply(String(result.loadedTotal))}
-            className="flex-1"
-          >
-            {t(`Folosește ${result.loadedTotal} ${unit}`, `Use ${result.loadedTotal} ${unit}`)}
-          </Button>
+        {/* 5. Inventory: wrap grid of 40px toggle chips */}
+        <div className="flex flex-col gap-2">
+          <Eyebrow>{t("INVENTAR DISCURI", "PLATE INVENTORY")}</Eyebrow>
+          <div className="flex flex-wrap gap-2">
+            {allPlates.map((plate) => {
+              const enabled = availablePlates.includes(plate);
+              const label = language === "ro" ? String(plate).replace(".", ",") : String(plate);
+              return (
+                <button
+                  key={plate}
+                  type="button"
+                  aria-pressed={enabled}
+                  onClick={() => togglePlate(plate)}
+                  className={cx(
+                    "type-readout-s inline-flex h-10 min-w-12 items-center justify-center rounded-md border px-3 transition-colors dur-fast",
+                    enabled
+                      ? "border-accent-text bg-control text-accent-text"
+                      : "border-line bg-well text-text-3 hover:border-line-strong hover:text-text-2",
+                  )}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
-    </div>
+    </Sheet>
   );
 }

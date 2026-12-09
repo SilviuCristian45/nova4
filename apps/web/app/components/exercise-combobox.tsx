@@ -59,7 +59,7 @@ export function ExerciseCombobox({
 
   return (
     <div className="flex flex-col gap-1.5 relative">
-      <label htmlFor={id} className="pl-0.5 text-[13px] font-medium text-muted">
+      <label htmlFor={id} className="pl-0.5 text-[13px] font-medium text-text-3">
         <Text ro="Exercițiu / Aparat" en="Exercise / Machine" />
       </label>
 
@@ -88,11 +88,11 @@ export function ExerciseCombobox({
             onBlur={() => setOpen(false)}
             onKeyDown={onKeyDown}
             placeholder={t("Caută exercițiul...", "Search exercises...")}
-            className="min-h-[52px] w-full rounded-md border-[1.5px] border-transparent bg-inner pl-3.5 pr-10 font-medium text-foreground outline-none transition-colors focus:border-lime focus-visible:outline-none"
+            className="min-h-[52px] w-full rounded-md border-[1.5px] border-transparent bg-well pl-3.5 pr-10 font-medium text-text outline-none transition-colors focus:border-accent focus-visible:outline-none"
           />
-          <Search className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+          <Search className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-text-3" aria-hidden="true" />
         </div>
-        {value && <ExerciseGifButton exercise={value} className="bg-inner" />}
+        {value && <ExerciseGifButton exercise={value} className="bg-well" />}
       </div>
 
       {open && (
@@ -100,7 +100,7 @@ export function ExerciseCombobox({
           id={listId}
           role="listbox"
           aria-label={t("Exerciții", "Exercises")}
-          className="absolute inset-x-0 top-[84px] z-[999] max-h-72 overflow-y-auto rounded-lg bg-control p-1.5 text-foreground shadow-2xl shadow-black/40"
+          className="absolute inset-x-0 top-[84px] z-[999] max-h-72 overflow-y-auto rounded-lg bg-control p-1.5 text-text shadow-2xl shadow-black/40"
         >
           {matches.length > 0 ? (
             matches.map((ex, index) => (
@@ -119,10 +119,10 @@ export function ExerciseCombobox({
                 }}
                 className={`flex min-h-12 cursor-pointer items-center justify-between gap-2 rounded-sm px-3 transition-colors ${
                   value === ex
-                    ? "bg-lime-soft font-bold text-lime-text"
+                    ? "bg-accent-dim font-bold text-accent-text"
                     : index === active
-                      ? "bg-inner"
-                      : "hover:bg-inner"
+                      ? "bg-well"
+                      : "hover:bg-well"
                 }`}
               >
                 <span className="min-w-0 flex-1"><ExerciseName id={ex} /></span>
@@ -130,7 +130,7 @@ export function ExerciseCombobox({
               </li>
             ))
           ) : (
-            <li role="option" aria-disabled="true" aria-selected="false" className="px-3 py-4 text-center font-medium text-muted">
+            <li role="option" aria-disabled="true" aria-selected="false" className="px-3 py-4 text-center font-medium text-text-3">
               <Text ro="Nu am găsit acest exercițiu." en="No matching exercise found." />
             </li>
           )}

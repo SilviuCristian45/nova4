@@ -7,14 +7,10 @@ import { getSessionUser, serverApi } from "@/lib/api/server";
 import type { ApiMyGymsResponse } from "@/lib/api/gym-types";
 import {
   Badge,
-  BigNumber,
   Card,
-  Columns,
-  CtaCard,
   Empty,
-  Inner,
+  Readout,
   Screen,
-  Stack,
   buttonClass,
 } from "@/app/components/ui";
 
@@ -60,32 +56,43 @@ export default async function MyGymPage() {
 
   return (
     <Screen
+      width="wide"
+      eyebrow={t("ACCES QR SALĂ", "GYM QR PASS")}
       title={<Text ro="Cardul meu de sală" en="My Gym Pass" />}
       back="/"
-      right={
-        data.staffGyms.length > 0 ? (
-          <Link href="/gym/manage" className={buttonClass({ variant: "soft", tone: "coral", small: true })}>
-            <ShieldCheck className="size-4" />
-            <Text ro="Administrare" en="Manage" />
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          {data.staffGyms.length > 0 && (
+            <Link href="/gym/manage" className={buttonClass({ variant: "secondary", size: "md" })}>
+              <ShieldCheck className="size-4.5" strokeWidth={1.75} />
+              <span><Text ro="Recepție & Staff" en="Reception & Staff" /></span>
+            </Link>
+          )}
+          <Link href="/gym/scan" className={buttonClass({ variant: "primary", size: "md" })}>
+            <QrCode className="size-4.5" strokeWidth={2} />
+            <span><Text ro="Scanează QR Intrare" en="Scan Check-in QR" /></span>
           </Link>
-        ) : undefined
+        </div>
       }
     >
-      <CtaCard
-        href="/gym/scan"
-        label={t("Check-in instant la intrare", "Instant check-in at reception")}
-        title={t("Scanează QR Intrare", "Scan Check-in QR")}
-      />
-
       {data.memberships.length === 0 ? (
-        <Empty icon={Building2} tone="ice">
+        <Empty
+          icon={Building2}
+          title={<Text ro="Niciun abonament activ" en="No gym membership" />}
+          action={
+            <Link href="/gym/scan" className={buttonClass({ variant: "secondary", size: "sm" })}>
+              <QrCode className="size-4" strokeWidth={1.75} />
+              <span><Text ro="Scanează cod QR" en="Scan QR code" /></span>
+            </Link>
+          }
+        >
           <Text
             ro="Nu ești încă înregistrat ca membru la o sală parteneră. Cere la recepție să te adauge folosind adresa ta de email."
             en="You are not yet enrolled at a partner gym. Ask reception to add you using your RepLog email address."
           />
         </Empty>
       ) : (
-        <Columns>
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {data.memberships.map((m) => {
             const sub = m.subscription;
             const isActive = sub?.status === "active";
@@ -97,7 +104,7 @@ export default async function MyGymPage() {
                   sub.sessionsRemaining !== null &&
                   sub.sessionsRemaining <= 2));
 
-            const badgeTone = isActive ? (expiringSoon ? "gold" : "lime") : isFrozen ? "ice" : "red";
+            const badgeTone = isActive ? (expiringSoon ? "gold" : "accent") : isFrozen ? "ice" : "red";
             const statusLabel = !sub
               ? t("Fără abonament", "No subscription")
               : sub.status === "active"
@@ -115,26 +122,44 @@ export default async function MyGymPage() {
                         : t("Anulat", "Cancelled");
 
             return (
-              <Stack key={m.memberId}>
-                <Card>
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <span className="text-xs font-semibold text-muted">{m.memberCode}</span>
-                      <h2 className="text-[22px] font-bold tracking-[-0.5px]">{m.gymName}</h2>
-                      {m.gymAddress && <p className="text-xs text-muted">{m.gymAddress}</p>}
-                    </div>
+              <Card
+                key={m.memberId}
+                variant="plate"
+                pad="lg"
+                header={{
+                  title: m.gymName,
+                  meta: <span className="type-micro text-text-3">{m.memberCode}</span>,
+                  action: (
                     <Badge tone={m.memberStatus === "suspended" ? "red" : badgeTone}>
                       {m.memberStatus === "suspended" ? t("Suspendat", "Suspended") : statusLabel}
                     </Badge>
-                  </div>
+                  ),
+                }}
+                footer={
+                  <>
+                    <span className="type-micro flex items-center gap-1.5 text-text-3">
+                      <Users className="size-3.5 text-accent-text" strokeWidth={1.75} />
+                      {m.activeInGymNow}
+                      {m.gymCapacity ? ` / ${m.gymCapacity}` : ""}{" "}
+                      {t("ÎN SALĂ ACUM", "IN GYM NOW")}
+                    </span>
+                    <Link href="/gym/scan" className={buttonClass({ variant: "secondary", size: "sm" })}>
+                      <QrCode className="size-4" strokeWidth={1.75} />
+                      <span><Text ro="Check-in QR" en="QR Check-in" /></span>
+                    </Link>
+                  </>
+                }
+              >
+                {m.gymAddress && <p className="type-body-s text-text-2">{m.gymAddress}</p>}
 
-                  {sub ? (
-                    <Inner className="gap-3">
+                {sub ? (
+                  <Card variant="well" pad="md">
+                    <div className="flex flex-col gap-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold">{sub.planName}</span>
+                        <span className="type-heading text-text">{sub.planName}</span>
                         {sub.allowedFromTime && sub.allowedToTime && (
                           <Badge tone="ice">
-                            <Clock className="mr-1 size-3" />
+                            <Clock className="size-3" strokeWidth={1.75} />
                             {sub.allowedFromTime.slice(0, 5)}–{sub.allowedToTime.slice(0, 5)}
                           </Badge>
                         )}
@@ -142,82 +167,73 @@ export default async function MyGymPage() {
 
                       <div className="flex flex-wrap items-end justify-between gap-4">
                         {sub.planType === "session_pack" ? (
-                          <BigNumber
+                          <Readout
+                            label={t("ȘEDINȚE RĂMASE", "SESSIONS LEFT")}
                             value={sub.sessionsRemaining ?? 0}
-                            unit={`/ ${sub.sessionsTotal ?? 0} ${t("ședințe", "sessions")}`}
+                            unit={`/ ${sub.sessionsTotal ?? 0}`}
+                            size="l"
+                            tone={expiringSoon ? "gold" : undefined}
                           />
                         ) : (
-                          <BigNumber
+                          <Readout
+                            label={t("ZILE RĂMASE", "DAYS LEFT")}
                             value={sub.daysLeft ?? 0}
-                            unit={sub.daysLeft === 1 ? t("zi rămasă", "day left") : t("zile rămase", "days left")}
+                            unit={sub.daysLeft === 1 ? t("ZI", "DAY") : t("ZILE", "DAYS")}
+                            size="l"
+                            tone={expiringSoon ? "gold" : undefined}
                           />
                         )}
-                        <div className="text-right text-xs text-muted">
+                        <div className="type-micro text-right text-text-3">
                           {isFrozen && sub.frozenUntil ? (
                             <span>
-                              {t("Înghețat până pe", "Frozen until")} {formatDate(sub.frozenUntil, locale)}
+                              {t("ÎNGHEȚAT PÂNĂ PE", "FROZEN UNTIL")} {formatDate(sub.frozenUntil, locale)}
                             </span>
                           ) : (
                             <span>
-                              {t("Valabil până pe", "Valid until")} {formatDate(sub.endsAt, locale)}
+                              {t("VALABIL PÂNĂ PE", "VALID UNTIL")} {formatDate(sub.endsAt, locale)}
                             </span>
                           )}
                         </div>
                       </div>
-                    </Inner>
-                  ) : (
-                    <Inner>
-                      <p className="text-sm text-muted">
-                        <Text
-                          ro="Nu ai un abonament activ momentan. Vorbește la recepție pentru activare."
-                          en="You have no active subscription right now. Speak to reception to activate one."
-                        />
-                      </p>
-                    </Inner>
-                  )}
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                    <span className="flex items-center gap-1.5">
-                      <Users className="size-3.5 text-lime-text" />
-                      {t(
-                        `~${m.activeInGymNow} persoane în sală acum`,
-                        `~${m.activeInGymNow} people in gym now`,
-                      )}
-                      {m.gymCapacity ? ` / ${m.gymCapacity}` : ""}
-                    </span>
-                    <Link href="/gym/scan" className={buttonClass({ small: true })}>
-                      <QrCode className="size-4" />
-                      <Text ro="Check-in QR" en="QR Check-in" />
-                    </Link>
-                  </div>
-
-                  {m.recentCheckins.length > 0 && (
-                    <div className="flex flex-col gap-1.5 pt-1">
-                      <span className="text-xs font-semibold text-muted">
-                        <Text ro="Ultimele intrări" en="Recent check-ins" />
-                      </span>
-                      <div className="flex flex-col gap-1">
-                        {m.recentCheckins.slice(0, 6).map((c) => (
-                          <div
-                            key={c.id}
-                            className="flex items-center justify-between rounded-sm bg-inner px-3 py-2 text-xs"
-                          >
-                            <span className="tabular-nums text-soft">
-                              {formatDateTime(c.checkedInAt, locale)}
-                            </span>
-                            <Badge tone={c.outcome === "allowed" ? "lime" : "red"}>
-                              {c.outcome === "allowed" ? t("Permis", "Allowed") : t("Respins", "Denied")}
-                            </Badge>
-                          </div>
-                        ))}
-                      </div>
                     </div>
-                  )}
-                </Card>
-              </Stack>
+                  </Card>
+                ) : (
+                  <Card variant="well" pad="md">
+                    <p className="type-body-s text-text-2">
+                      <Text
+                        ro="Nu ai un abonament activ momentan. Vorbește la recepție pentru activare."
+                        en="You have no active subscription right now. Speak to reception to activate one."
+                      />
+                    </p>
+                  </Card>
+                )}
+
+                {m.recentCheckins.length > 0 && (
+                  <div className="flex flex-col gap-2 border-t border-line pt-3">
+                    <span className="type-micro text-text-3">
+                      <Text ro="ULTIMELE INTRĂRI" en="RECENT CHECK-INS" />
+                    </span>
+                    <div className="divide-y divide-line rounded-md border border-line bg-well">
+                      {m.recentCheckins.slice(0, 6).map((c) => (
+                        <div
+                          key={c.id}
+                          className="flex items-center justify-between px-3 py-2"
+                        >
+                          <span className="type-readout-s text-text-2">
+                            {formatDateTime(c.checkedInAt, locale)}
+                          </span>
+                          <Badge tone={c.outcome === "allowed" ? "accent" : "red"}>
+                            {c.outcome === "allowed" ? t("PERMIS", "ALLOWED") : t("RESPINS", "DENIED")}
+                          </Badge>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </Card>
             );
           })}
-        </Columns>
+        </div>
       )}
     </Screen>
   );

@@ -189,7 +189,7 @@ export function ExploreClient({
       return (
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="ice"><Text ro="Programul tău" en="Your program" /></Badge>
-          <Link href={`/coach/programs/${program.id}`} className="text-sm font-semibold text-lime-text">
+          <Link href={`/coach/programs/${program.id}`} className="text-sm font-semibold text-accent-text">
             <Text ro="Editează" en="Edit" />
           </Link>
         </div>
@@ -210,7 +210,7 @@ export function ExploreClient({
                 ? `/insert?programWorkoutId=${existing.next_workout_id}&enrollmentId=${existing.id}`
                 : "/"
             }
-            className="text-sm font-semibold text-lime-text"
+            className="text-sm font-semibold text-accent-text"
           >
             <Text ro="Începe antrenamentul" en="Start workout" />
           </Link>
@@ -274,7 +274,7 @@ export function ExploreClient({
           }
         >
           <span className="flex items-center gap-2">
-            <KeyRound className="size-5 text-lime-text" />
+            <KeyRound className="size-5 text-accent-text" />
             <Text ro="Înscrie-te cu cod de invitație" en="Join with invite code" />
           </span>
         </CardTitle>
@@ -292,12 +292,12 @@ export function ExploreClient({
           </Button>
         </form>
 
-        <label className="flex items-center gap-2.5 rounded-md bg-inner px-3.5 py-2.5 text-sm text-soft">
+        <label className="flex items-center gap-2.5 rounded-md bg-well px-3.5 py-2.5 text-sm text-text-2">
           <input
             type="checkbox"
             checked={shareNutrition}
             onChange={(e) => setShareNutrition(e.target.checked)}
-            className="size-4 accent-[var(--lime)]"
+            className="size-4 accent-[var(--accent)]"
           />
           <Text
             ro="Partajează jurnalul alimentar și obiectivele calorice cu antrenorul (poți schimba oricând)"
@@ -308,15 +308,15 @@ export function ExploreClient({
         {inviteError && <Message>{inviteError}</Message>}
 
         {invitePreview && (
-          <div className="flex flex-col gap-3 rounded-lg border border-lime-border bg-lime-soft p-4">
+          <div className="flex flex-col gap-3 rounded-lg border border-line-strong bg-accent-dim p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-lime-text">
+                <p className="text-xs font-semibold uppercase tracking-wide text-accent-text">
                   <Text ro="Program găsit prin cod" en="Program found by code" />
                 </p>
-                <h3 className="text-xl font-bold text-foreground">{invitePreview.title}</h3>
-                <p className="text-sm text-soft">
-                  {t("Antrenor", "Coach")}: <span className="font-semibold text-foreground">{invitePreview.coach_name}</span>
+                <h3 className="text-xl font-bold text-text">{invitePreview.title}</h3>
+                <p className="text-sm text-text-2">
+                  {t("Antrenor", "Coach")}: <span className="font-semibold text-text">{invitePreview.coach_name}</span>
                 </p>
               </div>
               <Badge tone={invitePreview.requires_approval ? "gold" : "lime"}>
@@ -326,7 +326,7 @@ export function ExploreClient({
               </Badge>
             </div>
             {invitePreview.description && (
-              <p className="text-sm text-soft">{invitePreview.description}</p>
+              <p className="text-sm text-text-2">{invitePreview.description}</p>
             )}
             <div className="flex flex-wrap gap-1.5">
               <Badge tone="ice">{goalLabel(invitePreview.goal, t)}</Badge>
@@ -343,7 +343,7 @@ export function ExploreClient({
       {/* 2. My Enrollments */}
       {myEnrollments.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h2 className="pl-0.5 text-[15px] font-semibold text-soft">
+          <h2 className="pl-0.5 text-[15px] font-semibold text-text-2">
             <Text ro="Înscrierile tale" en="Your enrollments" />
           </h2>
           <Columns>
@@ -352,7 +352,7 @@ export function ExploreClient({
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h3 className="text-lg font-semibold">{item.program_title}</h3>
-                    <p className="text-xs text-muted">
+                    <p className="text-xs text-text-3">
                       {t("Antrenor", "Coach")}: {item.coach_name} · {t("Săpt.", "Wk")} {item.current_week}
                     </p>
                   </div>
@@ -362,13 +362,13 @@ export function ExploreClient({
                 </div>
 
                 {(item.status === "active" || item.status === "pending" || item.status === "paused") && (
-                  <label className="flex items-center gap-2.5 rounded-md bg-inner px-3 py-2 text-xs font-medium text-soft">
+                  <label className="flex items-center gap-2.5 rounded-md bg-well px-3 py-2 text-xs font-medium text-text-2">
                     <input
                       type="checkbox"
                       checked={item.share_nutrition}
                       disabled={busyKey === `nutr-${item.id}`}
                       onChange={(e) => void handleToggleNutrition(item.id, e.target.checked)}
-                      className="size-4 accent-[var(--lime)]"
+                      className="size-4 accent-[var(--accent)]"
                     />
                     <Text ro="Partajează nutriția cu antrenorul" en="Share nutrition with coach" />
                   </label>
@@ -382,7 +382,7 @@ export function ExploreClient({
                           ? `/insert?programWorkoutId=${item.next_workout_id}&enrollmentId=${item.id}`
                           : "/insert"
                       }
-                      className="inline-flex min-h-10 items-center justify-center rounded-full bg-lime px-4 text-sm font-semibold text-on-solid"
+                      className="inline-flex min-h-10 items-center justify-center rounded-full bg-accent px-4 text-sm font-semibold text-accent-ink"
                     >
                       <Text ro="Pornește antrenamentul" en="Start workout" />
                     </Link>
@@ -409,7 +409,7 @@ export function ExploreClient({
       {/* 3. Public Programs Directory */}
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="pl-0.5 text-[15px] font-semibold text-soft">
+          <h2 className="pl-0.5 text-[15px] font-semibold text-text-2">
             <Text ro="Programe publice" en="Public programs" /> ({filteredPrograms.length})
           </h2>
           <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-[320px]">
@@ -447,12 +447,12 @@ export function ExploreClient({
               <Card key={program.id}>
                 <div className="flex flex-col gap-1">
                   <h3 className="text-[20px] font-semibold tracking-[-0.4px]">{program.title}</h3>
-                  <p className="text-xs text-muted">
-                    {t("Antrenor", "Coach")}: <span className="font-semibold text-soft">{program.coach_name}</span>
+                  <p className="text-xs text-text-3">
+                    {t("Antrenor", "Coach")}: <span className="font-semibold text-text-2">{program.coach_name}</span>
                   </p>
                 </div>
                 {program.description && (
-                  <p className="line-clamp-3 text-sm text-soft">{program.description}</p>
+                  <p className="line-clamp-3 text-sm text-text-2">{program.description}</p>
                 )}
                 <div className="flex flex-wrap gap-1.5">
                   <Badge tone="ice">{goalLabel(program.goal, t)}</Badge>
@@ -475,7 +475,7 @@ export function ExploreClient({
       {/* 4. Public Coaches Directory */}
       {publicCoaches.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h2 className="pl-0.5 text-[15px] font-semibold text-soft">
+          <h2 className="pl-0.5 text-[15px] font-semibold text-text-2">
             <Text ro="Antrenori" en="Coaches" />
           </h2>
           <Columns>
@@ -483,7 +483,7 @@ export function ExploreClient({
               <Card key={coach.user_id}>
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="flex size-9 items-center justify-center rounded-full bg-lime-soft text-lime-text">
+                    <span className="flex size-9 items-center justify-center rounded-full bg-accent-dim text-accent-text">
                       <Award className="size-4" />
                     </span>
                     <h3 className="text-lg font-semibold">{coach.display_name}</h3>
@@ -494,7 +494,7 @@ export function ExploreClient({
                       : t("Listă plină", "Full")}
                   </Badge>
                 </div>
-                {coach.bio && <p className="text-sm text-soft">{coach.bio}</p>}
+                {coach.bio && <p className="text-sm text-text-2">{coach.bio}</p>}
                 {coach.specialties.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {coach.specialties.map((spec) => (

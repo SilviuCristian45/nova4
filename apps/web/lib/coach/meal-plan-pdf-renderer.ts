@@ -20,30 +20,62 @@ import {
   type PdfJpegPage,
 } from "./meal-plan-pdf";
 
-const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+import { SHARE_CARD_PALETTES } from "@/lib/share-card-tokens";
+
+const PAPER = SHARE_CARD_PALETTES.paper;
+const FALLBACK_SANS = "Geist, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif";
+const FALLBACK_MONO = "'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace";
 const MARGIN_X = 76;
 const TOP_Y = 72;
 const BOTTOM_LIMIT = PDF_PAGE_HEIGHT_PX - 86;
 const CONTENT_W = PDF_PAGE_WIDTH_PX - MARGIN_X * 2;
 
 const COLORS = {
-  pageBg: "#ffffff",
-  cardBg: "#f6f5f0",
-  innerBg: "#ffffff",
-  ink: "#0c0c0d",
-  soft: "#44444a",
-  muted: "#74747c",
-  line: "#e5e3dc",
-  limeFill: "#c8f031",
-  limeText: "#3f5800",
-  limeSoft: "#eff8c8",
-  iceSoft: "#e4f2ff",
-  iceText: "#165080",
-  goldSoft: "#fff3d1",
-  goldText: "#7c4e00",
-  coralSoft: "#ffe7e0",
-  coralText: "#a93516",
+  pageBg: PAPER.canvas,
+  cardBg: PAPER.plate,
+  innerBg: PAPER.well,
+  ink: PAPER.text,
+  soft: PAPER.text2,
+  muted: PAPER.text3,
+  line: PAPER.rule,
+  limeFill: PAPER.accent,
+  limeText: PAPER.accentText,
+  limeSoft: PAPER.well,
+  iceSoft: PAPER.well,
+  iceText: PAPER.ice,
+  goldSoft: PAPER.well,
+  goldText: PAPER.gold,
+  coralSoft: PAPER.well,
+  coralText: PAPER.coral,
+  lilacSoft: PAPER.well,
+  lilacText: PAPER.lilac,
 };
+
+async function resolvePdfFonts(): Promise<{ sans: string; mono: string }> {
+  let sans = FALLBACK_SANS;
+  let mono = FALLBACK_MONO;
+  if (typeof window !== "undefined") {
+    const cs = window.getComputedStyle(document.documentElement);
+    const g = cs.getPropertyValue("--font-geist").trim();
+    const m = cs.getPropertyValue("--font-jetbrains").trim();
+    if (g) sans = `${g}, ${FALLBACK_SANS}`;
+    if (m) mono = `${m}, ${FALLBACK_MONO}`;
+  }
+  if (typeof document !== "undefined" && "fonts" in document) {
+    try {
+      await Promise.all([
+        document.fonts.load(`400 20px ${sans}`),
+        document.fonts.load(`600 32px ${sans}`),
+        document.fonts.load(`500 18px ${mono}`),
+        document.fonts.load(`600 24px ${mono}`),
+      ]);
+      await document.fonts.ready;
+    } catch {
+      // Fallback fonts remain usable
+    }
+  }
+  return { sans, mono };
+}
 
 function roundRect(
   ctx: CanvasRenderingContext2D,
@@ -70,13 +102,14 @@ function drawPill(
   fill: string,
   textColor: string,
   fontSize = 18,
+  fontFamily = FALLBACK_MONO,
 ): number {
-  ctx.font = `700 ${fontSize}px ${FONT}`;
+  ctx.font = `600 ${fontSize}px ${fontFamily}`;
   const textW = ctx.measureText(text).width;
-  const padX = 16;
-  const h = fontSize + 16;
+  const padX = 14;
+  const h = fontSize + 14;
   const w = textW + padX * 2;
-  roundRect(ctx, x, y, w, h, h / 2);
+  roundRect(ctx, x, y, w, h, 4);
   ctx.fillStyle = fill;
   ctx.fill();
   ctx.fillStyle = textColor;
@@ -109,6 +142,7 @@ export async function renderMealPlanPdf(
   options: { t: Translator; locale: string },
 ): Promise<RenderedMealPlanPdf> {
   const { t, locale } = options;
+  const { sans: FONT, mono: MONO } = await resolvePdfFonts();
   const canvases: HTMLCanvasElement[] = [];
 
   let canvas: HTMLCanvasElement;
@@ -141,33 +175,36 @@ export async function renderMealPlanPdf(
 
   startPage();
 
-  // ---- Header Banner ----
+  // ---- Editorial Lab Paper Header (Section 4.7: Lab Paper tokens, Geist + JetBrains Mono) ----
   const descLines = plan.description
     ? wrapTextLines(plan.description, CONTENT_W - 56, measure(`400 20px ${FONT}`)).slice(0, 5)
     : [];
   const headerH = 148 + (descLines.length > 0 ? descLines.length * 28 + 16 : 0);
 
-  roundRect(ctx!, MARGIN_X, y, CONTENT_W, headerH, 24);
-  ctx!.fillStyle = COLORS.ink;
+  roundRect(ctx!, MARGIN_X, y, CONTENT_W, headerH, 14);
+  ctx!.fillStyle = COLORS.cardBg;
   ctx!.fill();
+  ctx!.strokeStyle = COLORS.line;
+  ctx!.lineWidth = 1.5;
+  ctx!.stroke();
 
-  // Brand tag & goal pill
-  drawPill(ctx!, MARGIN_X + 28, y + 24, "REPLOG · NUTRITION", COLORS.limeFill, COLORS.ink, 15);
+  // Brand tag & goal badge
+  drawPill(ctx!, MARGIN_X + 28, y + 24, "REPLOG · NUTRITION", COLORS.limeFill, COLORS.ink, 14, MONO);
   const goalText = mealPlanGoalLabel(plan.goal, t).toUpperCase();
-  ctx!.font = `700 15px ${FONT}`;
-  const goalW = ctx!.measureText(goalText).width + 32;
-  drawPill(ctx!, MARGIN_X + CONTENT_W - 28 - goalW, y + 24, goalText, "#242429", "#f5f4ef", 15);
+  ctx!.font = `600 14px ${MONO}`;
+  const goalW = ctx!.measureText(goalText).width + 28;
+  drawPill(ctx!, MARGIN_X + CONTENT_W - 28 - goalW, y + 24, goalText, COLORS.innerBg, COLORS.soft, 14, MONO);
 
   // Plan title
-  ctx!.font = `800 36px ${FONT}`;
-  ctx!.fillStyle = "#ffffff";
+  ctx!.font = `600 34px ${FONT}`;
+  ctx!.fillStyle = COLORS.ink;
   ctx!.textBaseline = "top";
   ctx!.textAlign = "left";
-  const titleLines = wrapTextLines(plan.title, CONTENT_W - 56, measure(`800 36px ${FONT}`)).slice(0, 2);
+  const titleLines = wrapTextLines(plan.title, CONTENT_W - 56, measure(`600 34px ${FONT}`)).slice(0, 2);
   let titleY = y + 72;
   for (const line of titleLines) {
     ctx!.fillText(line, MARGIN_X + 28, titleY);
-    titleY += 42;
+    titleY += 40;
   }
 
   // Meta line: Coach + Client + Date
@@ -176,17 +213,17 @@ export async function renderMealPlanPdf(
     month: "short",
     year: "numeric",
   });
-  const metaParts = [`${t("Antrenor", "Coach")}: ${plan.coachName}`];
-  if (plan.clientName) metaParts.push(`${t("Client", "Client")}: ${plan.clientName}`);
-  metaParts.push(dateStr);
+  const metaParts = [`${t("ANTRENOR", "COACH")}: ${plan.coachName.toUpperCase()}`];
+  if (plan.clientName) metaParts.push(`${t("CLIENT", "CLIENT")}: ${plan.clientName.toUpperCase()}`);
+  metaParts.push(dateStr.toUpperCase());
 
-  ctx!.font = `500 18px ${FONT}`;
-  ctx!.fillStyle = "#b8b8c0";
-  ctx!.fillText(metaParts.join("  ·  "), MARGIN_X + 28, titleY + 2);
+  ctx!.font = `500 15px ${MONO}`;
+  ctx!.fillStyle = COLORS.muted;
+  ctx!.fillText(metaParts.join("  ·  "), MARGIN_X + 28, titleY + 4);
 
   if (descLines.length > 0) {
-    ctx!.font = `400 20px ${FONT}`;
-    ctx!.fillStyle = "#e4e4e7";
+    ctx!.font = `400 19px ${FONT}`;
+    ctx!.fillStyle = COLORS.soft;
     let dy = titleY + 34;
     for (const line of descLines) {
       ctx!.fillText(line, MARGIN_X + 28, dy);
@@ -202,13 +239,13 @@ export async function renderMealPlanPdf(
     targetCards.push({ label: t("Calorii", "Calories"), value: `${plan.targetKcal} kcal`, bg: COLORS.limeSoft, fg: COLORS.limeText });
   }
   if (plan.targetProteinG !== null) {
-    targetCards.push({ label: t("Proteine", "Protein"), value: `${plan.targetProteinG} g`, bg: COLORS.iceSoft, fg: COLORS.iceText });
+    targetCards.push({ label: t("Proteine", "Protein"), value: `${plan.targetProteinG} g`, bg: COLORS.coralSoft, fg: COLORS.coralText });
   }
   if (plan.targetCarbsG !== null) {
-    targetCards.push({ label: t("Carbohidrați", "Carbs"), value: `${plan.targetCarbsG} g`, bg: COLORS.goldSoft, fg: COLORS.goldText });
+    targetCards.push({ label: t("Carbohidrați", "Carbs"), value: `${plan.targetCarbsG} g`, bg: COLORS.iceSoft, fg: COLORS.iceText });
   }
   if (plan.targetFatG !== null) {
-    targetCards.push({ label: t("Grăsimi", "Fat"), value: `${plan.targetFatG} g`, bg: COLORS.coralSoft, fg: COLORS.coralText });
+    targetCards.push({ label: t("Grăsimi", "Fat"), value: `${plan.targetFatG} g`, bg: COLORS.lilacSoft, fg: COLORS.lilacText });
   }
   if (plan.targetFiberG !== null) {
     targetCards.push({ label: t("Fibre", "Fiber"), value: `${plan.targetFiberG} g`, bg: COLORS.cardBg, fg: COLORS.soft });
@@ -500,15 +537,15 @@ export async function renderMealPlanPdf(
     pCtx.lineTo(PDF_PAGE_WIDTH_PX - MARGIN_X, PDF_PAGE_HEIGHT_PX - 64);
     pCtx.stroke();
 
-    pCtx.font = `600 15px ${FONT}`;
+    pCtx.font = `500 13px ${MONO}`;
     pCtx.fillStyle = COLORS.muted;
     pCtx.textBaseline = "middle";
     pCtx.textAlign = "left";
-    pCtx.fillText(`RepLog · ${plan.title}`, MARGIN_X, PDF_PAGE_HEIGHT_PX - 40);
+    pCtx.fillText(`REPLOG · ${plan.title.toUpperCase()}`, MARGIN_X, PDF_PAGE_HEIGHT_PX - 40);
 
     pCtx.textAlign = "right";
     pCtx.fillText(
-      `${t("Pagina", "Page")} ${idx + 1} / ${totalPages}`,
+      `${t("PAGINA", "PAGE")} ${idx + 1} / ${totalPages}`,
       PDF_PAGE_WIDTH_PX - MARGIN_X,
       PDF_PAGE_HEIGHT_PX - 40,
     );

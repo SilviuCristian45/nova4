@@ -83,7 +83,7 @@ export default function ExercisesLibraryPage() {
             placeholder={t("Caută exercițiu sau cardio (RO / EN)...", "Search exercise or cardio (RO / EN)...")}
             className="pl-10"
           />
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-text-3" />
         </div>
 
         <Segmented<GroupFilter>
@@ -146,7 +146,7 @@ export default function ExercisesLibraryPage() {
           />
         </div>
 
-        <p className="text-xs text-muted">
+        <p className="text-xs text-text-3">
           {filtered.length} {t("exerciții afișate", "exercises shown")}
         </p>
       </Card>
@@ -170,7 +170,7 @@ export default function ExercisesLibraryPage() {
                 key={`${item.kind}:${id}`}
                 type="button"
                 onClick={() => preview(id)}
-                className="group flex flex-col overflow-hidden rounded-lg bg-card text-left transition-transform active:scale-[0.99]"
+                className="group flex flex-col overflow-hidden rounded-lg bg-plate text-left transition-transform active:scale-[0.99]"
               >
                 <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden bg-white p-3">
                   {gifPath ? (
@@ -182,7 +182,7 @@ export default function ExercisesLibraryPage() {
                       className="h-full w-full object-contain transition-transform duration-200 group-hover:scale-105"
                     />
                   ) : (
-                    <div className="flex flex-col items-center gap-2 text-muted">
+                    <div className="flex flex-col items-center gap-2 text-text-3">
                       <FallbackIcon className="size-10" />
                       <span className="text-xs">{t("Fără animație", "No animation")}</span>
                     </div>
@@ -194,8 +194,8 @@ export default function ExercisesLibraryPage() {
                   )}
                 </div>
                 <div className="flex flex-1 flex-col gap-1.5 p-3.5">
-                  <h2 className="text-[15px] font-semibold leading-snug text-foreground">{pair.primary}</h2>
-                  {pair.secondary && <p className="text-xs text-muted">{pair.secondary}</p>}
+                  <h2 className="text-[15px] font-semibold leading-snug text-text">{pair.primary}</h2>
+                  {pair.secondary && <p className="text-xs text-text-3">{pair.secondary}</p>}
                   <div className="mt-auto flex flex-wrap gap-1 pt-1">
                     {item.kind === "cardio" ? (
                       <>

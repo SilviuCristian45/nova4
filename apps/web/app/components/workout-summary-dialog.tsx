@@ -140,10 +140,10 @@ export function WorkoutSummaryDialog({ input, onClose }: { input: SummaryInput; 
 
   return (
     <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("Rezumatul antrenamentului", "Workout summary")}
-      className="fixed inset-0 z-[1000] flex flex-col items-center gap-4 overflow-y-auto bg-[#000000d9] p-5 text-foreground outline-none backdrop-blur-sm dark">
+      className="fixed inset-0 z-[1000] flex flex-col items-center gap-4 overflow-y-auto bg-scrim p-5 text-text outline-none dark">
       <div className="flex w-full max-w-sm items-center justify-between pt-2">
         <h2 className="text-[20px] font-semibold tracking-[-0.4px]">{t("Antrenament salvat", "Workout saved")}</h2>
-        <button type="button" onClick={onClose} className="flex size-11 items-center justify-center rounded-full bg-control text-soft">
+        <button type="button" onClick={onClose} className="flex size-11 items-center justify-center rounded-full bg-control text-text-2">
           <X className="size-5" aria-hidden="true" /><span className="sr-only">{t("Închide", "Close")}</span>
         </button>
       </div>
@@ -153,17 +153,17 @@ export function WorkoutSummaryDialog({ input, onClose }: { input: SummaryInput; 
           // eslint-disable-next-line @next/next/no-img-element
           <img src={url} alt={alt || t("Previzualizare imagine antrenament", "Workout image preview")} className="max-h-[62dvh] w-auto rounded-lg shadow-2xl" />
         ) : failed ? (
-          <p role="alert" className="rounded-md bg-red-soft p-3.5 text-center text-sm font-semibold text-red-text">
+          <p role="alert" className="rounded-md bg-red-dim p-3.5 text-center text-sm font-semibold text-red">
             {t("Imaginea nu a putut fi generată, dar antrenamentul este salvat.", "The image could not be created, but your workout is saved.")}
           </p>
         ) : (
-          <p role="status" className="flex items-center gap-2 text-sm text-soft"><Loader2 className="size-4 animate-spin" aria-hidden="true" />{t("Se generează imaginea...", "Creating image...")}</p>
+          <p role="status" className="flex items-center gap-2 text-sm text-text-2"><Loader2 className="size-4 animate-spin" aria-hidden="true" />{t("Se generează imaginea...", "Creating image...")}</p>
         )}
       </div>
 
-      {notice && <p role="status" className="max-w-sm text-center text-sm font-semibold text-gold-text">{notice}</p>}
+      {notice && <p role="status" className="max-w-sm text-center text-sm font-semibold text-gold">{notice}</p>}
       {url && ios && (
-        <p className="max-w-sm text-center text-xs text-muted">
+        <p className="max-w-sm text-center text-xs text-text-3">
           {t("Pe iPhone, dacă imaginea se deschide într-o filă, ține apăsat pe ea și alege „Adaugă în Poze”.", "On iPhone, if the image opens in a tab, press and hold it and choose “Add to Photos”.")}
         </p>
       )}

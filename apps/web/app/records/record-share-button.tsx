@@ -14,7 +14,8 @@ export function RecordShareButton({ record }: { record: PrShareCardInput }) {
   return (
     <>
       <IconButton
-        plain
+        size="sm"
+        variant="ghost"
         icon={Share2}
         label={t("Generează PR Card PNG", "Generate PR Card PNG")}
         onClick={() => setOpen(true)}

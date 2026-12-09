@@ -11,7 +11,7 @@ import { activateCoachRole, deleteAccount, deleteAllData, updateCoachProfile, up
 import { Badge, Button, Card, CardTitle, Message, Segmented, Select, Textarea, buttonClass as buttonRecipe, inputClass as inputRecipe } from "@/app/components/ui"
 
 const inputClass = inputRecipe()
-const labelClass = "pl-0.5 text-[13px] font-medium text-muted"
+const labelClass = "pl-0.5 text-[13px] font-medium text-text-3"
 const buttonClass = buttonRecipe()
 
 // One settings section: a card with a 20px title and an optional short description.
@@ -116,7 +116,7 @@ export function CoachRoleSection({
   if (role !== "coach") {
     return (
       <Section
-        title={<span className="flex items-center gap-2"><Award className="size-5 text-lime-text" /><Text ro="Mod Antrenor" en="Coach mode" /></span>}
+        title={<span className="flex items-center gap-2"><Award className="size-5 text-accent-text" /><Text ro="Mod Antrenor" en="Coach mode" /></span>}
         description={
           <Text
             ro="Activează rolul de antrenor pentru a crea programe, gestiona clienți și oferi feedback. Îți poți loga în continuare și propriile antrenamente."
@@ -157,7 +157,7 @@ export function CoachRoleSection({
       title={
         <span className="flex flex-wrap items-center justify-between gap-2">
           <span className="flex items-center gap-2">
-            <Award className="size-5 text-lime-text" />
+            <Award className="size-5 text-accent-text" />
             <Text ro="Profil Antrenor" en="Coach profile" />
           </span>
           <Badge tone="lime"><Text ro="Antrenor" en="Coach" /></Badge>
@@ -170,8 +170,8 @@ export function CoachRoleSection({
         />
       }
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-inner p-3">
-        <p className="text-sm text-soft">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-well p-3">
+        <p className="text-sm text-text-2">
           <Text ro="Accesează dashboard-ul dedicat antrenorilor." en="Open the dedicated coach workspace." />
         </p>
         <Link href="/coach" className={buttonRecipe({ variant: "secondary", small: true })}>
@@ -204,21 +204,21 @@ export function CoachRoleSection({
             className={inputClass}
           />
         </Field>
-        <label className="flex items-center gap-2.5 rounded-md bg-inner px-3.5 py-3 text-sm font-medium">
+        <label className="flex items-center gap-2.5 rounded-md bg-well px-3.5 py-3 text-sm font-medium">
           <input
             type="checkbox"
             name="isPublic"
             defaultChecked={coachProfile?.isPublic ?? false}
-            className="size-4 accent-[var(--lime)]"
+            className="size-4 accent-[var(--accent)]"
           />
           <Text ro="Afișează profilul în directorul public (/explore)" en="Show profile in public directory (/explore)" />
         </label>
-        <label className="flex items-center gap-2.5 rounded-md bg-inner px-3.5 py-3 text-sm font-medium">
+        <label className="flex items-center gap-2.5 rounded-md bg-well px-3.5 py-3 text-sm font-medium">
           <input
             type="checkbox"
             name="acceptingClients"
             defaultChecked={coachProfile?.acceptingClients ?? true}
-            className="size-4 accent-[var(--lime)]"
+            className="size-4 accent-[var(--accent)]"
           />
           <Text ro="Accept clienți noi" en="Accepting new clients" />
         </label>
@@ -304,7 +304,7 @@ export function DataPortability() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="font-semibold"><Text ro="Exportă datele" en="Export data" /></p>
-          <p className="text-[13px] text-soft">
+          <p className="text-[13px] text-text-2">
             <Text ro="Un fișier JSON cu profilul, antrenamentele, seturile, mesele, pașii, greutatea și check-in-urile." en="A JSON file with your profile, workouts, sets, meals, steps, weight and check-ins." />
           </p>
         </div>
@@ -315,7 +315,7 @@ export function DataPortability() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="font-semibold"><Text ro="Importă datele" en="Import data" /></p>
-          <p className="text-[13px] text-soft">
+          <p className="text-[13px] text-text-2">
             <Text ro="Adaugă datele dintr-un export RepLog. Datele existente nu sunt suprascrise, iar un fișier importat de două ori nu se dublează." en="Adds the data from a RepLog export. Existing entries are not overwritten, and importing a file twice does not duplicate it." />
           </p>
         </div>
@@ -377,11 +377,11 @@ export function DangerZone({ email }: { email: string }) {
   const matches = confirmation.trim().toLowerCase() === email.toLowerCase()
 
   return (
-    <Section title={<span className="flex items-center gap-2"><AlertTriangle className="size-5 text-red-text" /><Text ro="Zonă periculoasă" en="Danger zone" /></span>}>
+    <Section title={<span className="flex items-center gap-2"><AlertTriangle className="size-5 text-red" /><Text ro="Zonă periculoasă" en="Danger zone" /></span>}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="font-semibold"><Text ro="Șterge toate datele" en="Delete all data" /></p>
-          <p className="text-[13px] text-soft">
+          <p className="text-[13px] text-text-2">
             <Text ro="Antrenamente, mese, pași, greutate, check-in-uri și alimente proprii. Contul și profilul rămân." en="Workouts, meals, steps, weight, check-ins and your own foods. Your account and profile stay." />
           </p>
         </div>
@@ -392,7 +392,7 @@ export function DangerZone({ email }: { email: string }) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="font-semibold"><Text ro="Șterge contul" en="Delete account" /></p>
-          <p className="text-[13px] text-soft">
+          <p className="text-[13px] text-text-2">
             <Text ro="Șterge definitiv contul și toate datele asociate. Acțiunea nu poate fi anulată." en="Permanently deletes your account and all associated data. This cannot be undone." />
           </p>
         </div>
@@ -403,7 +403,7 @@ export function DangerZone({ email }: { email: string }) {
 
       {open && (
         <form onSubmit={(event) => { event.preventDefault(); void run() }}
-          className="flex flex-col gap-3 rounded-md border border-red-border bg-red-soft p-3.5">
+          className="flex flex-col gap-3 rounded-md border border-red-outline bg-red-dim p-3.5">
           <p className="text-sm font-medium">
             {open === "account"
               ? t("Pentru a șterge definitiv contul, scrie emailul tău:", "To permanently delete your account, type your email:")

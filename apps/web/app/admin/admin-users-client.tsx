@@ -381,7 +381,7 @@ export function AdminUsersClient({
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <Card>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[13px] font-medium text-muted">{t("Total conturi", "Total accounts")}</span>
+            <span className="text-[13px] font-medium text-text-3">{t("Total conturi", "Total accounts")}</span>
             <Badge tone="ice">
               <Users className="mr-1 size-3" />
               {t("Toți", "All")}
@@ -392,7 +392,7 @@ export function AdminUsersClient({
 
         <Card>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[13px] font-medium text-muted">{t("Activi", "Active")}</span>
+            <span className="text-[13px] font-medium text-text-3">{t("Activi", "Active")}</span>
             <Badge tone="lime">{t("Activi", "Active")}</Badge>
           </div>
           <BigNumber value={data.stats.active} />
@@ -400,7 +400,7 @@ export function AdminUsersClient({
 
         <Card>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[13px] font-medium text-muted">{t("Dezactivați", "Disabled")}</span>
+            <span className="text-[13px] font-medium text-text-3">{t("Dezactivați", "Disabled")}</span>
             <Badge tone="red">{t("Blocați", "Disabled")}</Badge>
           </div>
           <BigNumber value={data.stats.disabled} />
@@ -408,7 +408,7 @@ export function AdminUsersClient({
 
         <Card>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[13px] font-medium text-muted">{t("Antrenori", "Coaches")}</span>
+            <span className="text-[13px] font-medium text-text-3">{t("Antrenori", "Coaches")}</span>
             <Badge tone="lilac">{t("Coach", "Coach")}</Badge>
           </div>
           <BigNumber value={data.stats.coaches} unit={`/ ${data.stats.clients} ${t("clienți", "clients")}`} />
@@ -421,7 +421,7 @@ export function AdminUsersClient({
       <Card>
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:items-center">
           <div className="flex items-center gap-2 lg:col-span-5">
-            <Search className="size-4 shrink-0 text-muted" />
+            <Search className="size-4 shrink-0 text-text-3" />
             <Input
               type="search"
               value={query}
@@ -490,22 +490,22 @@ export function AdminUsersClient({
                       </Badge>
                     </div>
 
-                    <p className="truncate text-sm text-soft">{user.email}</p>
+                    <p className="truncate text-sm text-text-2">{user.email}</p>
 
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-3">
                       <span>
-                        {t("Creat:", "Created:")} <strong className="font-medium text-soft">{formatDate(user.createdAt, locale)}</strong>
+                        {t("Creat:", "Created:")} <strong className="font-medium text-text-2">{formatDate(user.createdAt, locale)}</strong>
                       </span>
                       <span className="inline-flex items-center gap-1 tabular-nums">
-                        <Dumbbell className="size-3.5 text-lime-text" />
+                        <Dumbbell className="size-3.5 text-accent-text" />
                         {user.workoutsCount} {t("antr.", "workouts")}
                       </span>
                       <span className="inline-flex items-center gap-1 tabular-nums">
-                        <Utensils className="size-3.5 text-coral-text" />
+                        <Utensils className="size-3.5 text-coral" />
                         {user.mealsCount} {t("mese", "meals")}
                       </span>
                       <span className="inline-flex items-center gap-1 tabular-nums">
-                        <Camera className="size-3.5 text-ice-text" />
+                        <Camera className="size-3.5 text-ice" />
                         {user.photosCount} {t("poze", "photos")}
                       </span>
                       <span className="tabular-nums">
@@ -568,7 +568,7 @@ export function AdminUsersClient({
       {/* CREATE USER DIALOG */}
       <dialog
         ref={createDialogRef}
-        className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto hidden max-h-[90vh] w-full max-w-lg flex-col rounded-t-xl bg-background p-0 text-foreground backdrop:bg-[#000000a6] open:flex sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-xl"
+        className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto hidden max-h-[90vh] w-full max-w-lg flex-col rounded-t-xl bg-canvas p-0 text-text open:flex sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-xl"
       >
         <div className="flex items-center gap-2 p-5 pb-3">
           <h2 className="flex-1 text-[20px] font-bold tracking-[-0.4px]">
@@ -668,7 +668,7 @@ export function AdminUsersClient({
       {/* EDIT USER DIALOG */}
       <dialog
         ref={editDialogRef}
-        className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto hidden max-h-[90vh] w-full max-w-lg flex-col rounded-t-xl bg-background p-0 text-foreground backdrop:bg-[#000000a6] open:flex sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-xl"
+        className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto hidden max-h-[90vh] w-full max-w-lg flex-col rounded-t-xl bg-canvas p-0 text-text open:flex sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-xl"
       >
         <div className="flex items-center gap-2 p-5 pb-3">
           <h2 className="flex-1 text-[20px] font-bold tracking-[-0.4px]">
@@ -742,7 +742,7 @@ export function AdminUsersClient({
       {/* RESET PASSWORD DIALOG */}
       <dialog
         ref={resetDialogRef}
-        className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto hidden max-h-[90vh] w-full max-w-lg flex-col rounded-t-xl bg-background p-0 text-foreground backdrop:bg-[#000000a6] open:flex sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-xl"
+        className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto hidden max-h-[90vh] w-full max-w-lg flex-col rounded-t-xl bg-canvas p-0 text-text open:flex sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-xl"
       >
         <div className="flex items-center gap-2 p-5 pb-3">
           <h2 className="flex-1 text-[20px] font-bold tracking-[-0.4px]">
@@ -754,9 +754,9 @@ export function AdminUsersClient({
           {resetError && <Message tone="red">{resetError}</Message>}
 
           <Inner>
-            <span className="text-xs text-muted">{t("Cont vizat", "Target account")}</span>
+            <span className="text-xs text-text-3">{t("Cont vizat", "Target account")}</span>
             <strong className="text-sm">{resetTarget?.email}</strong>
-            <span className="text-xs text-soft">
+            <span className="text-xs text-text-2">
               {t(
                 "Toate sesiunile active ale utilizatorului vor fi revocate imediat.",
                 "All active sessions for this user will be immediately revoked.",
@@ -800,10 +800,10 @@ export function AdminUsersClient({
       {/* DELETE USER DIALOG */}
       <dialog
         ref={deleteDialogRef}
-        className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto hidden max-h-[90vh] w-full max-w-lg flex-col rounded-t-xl bg-background p-0 text-foreground backdrop:bg-[#000000a6] open:flex sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-xl"
+        className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto hidden max-h-[90vh] w-full max-w-lg flex-col rounded-t-xl bg-canvas p-0 text-text open:flex sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-xl"
       >
         <div className="flex items-center gap-2 p-5 pb-3">
-          <h2 className="flex-1 text-[20px] font-bold tracking-[-0.4px] text-red-text">
+          <h2 className="flex-1 text-[20px] font-bold tracking-[-0.4px] text-red">
             {t("Șterge definitiv contul", "Permanently delete account")}
           </h2>
           <IconButton icon={X} label={t("Închide", "Close")} onClick={() => deleteDialogRef.current?.close()} />

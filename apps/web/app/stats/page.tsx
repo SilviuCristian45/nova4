@@ -1,28 +1,58 @@
 "use client";
 
+// Instrument Analytics & Progress (Section 4.4):
+// Segmented md scroll tabs (Strength, Cardio, Steps, Body weight, Readiness, Heatmap),
+// 3-column summary Readout strip divided by vertical hairlines, L2 well charts styled exclusively via chartTheme
+// (horizontal grid only, 1.75px strokes, PR lime diamonds, zero gradients, zero hex literals).
+
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Download, Sparkles } from "lucide-react";
+import { Download, Share2 } from "lucide-react";
 import { buildWrappedSummary, type HeatmapSetInput } from "@replog/shared";
 import { BodyHeatmapCard } from "@/app/components/body-heatmap";
 import { ShareCardDialog } from "@/app/components/share-card-dialog";
 import {
-  ComposedChart, Area, Scatter, Line, XAxis, YAxis,
-  Tooltip, ResponsiveContainer, CartesianGrid, Legend,
+  Area,
+  Bar,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ReferenceLine,
+  ResponsiveContainer,
+  Scatter,
+  Tooltip,
+  XAxis,
+  YAxis,
 } from "recharts";
 import { EXERCISES, CARDIO_ACTIVITIES } from "@/lib/workout-data";
 import { clientApi } from "@/lib/api/client";
 import { ApiError, type ApiProfile } from "@/lib/api/types";
 import {
-  getStrengthProgression, strengthProgressionCsv, withBodyWeights, type StrengthWorkout,
+  getStrengthProgression,
+  strengthProgressionCsv,
+  withBodyWeights,
+  type StrengthWorkout,
 } from "@/lib/strength-progression";
 import { chartMode, localDate, measurementPoints } from "@/lib/daily-metrics";
 import { checkinSeries, type CheckinValues } from "@/lib/checkin";
+import { chartTheme } from "@/lib/chart-theme";
 import { useUnits } from "@/app/components/units-provider";
 import { useLanguage } from "@/app/components/language-provider";
 import { cardioName, exerciseName as localizedExercise } from "@/lib/exercise-catalog";
-import { Button, Card, Eyebrow, Field, Label, Screen, Segmented, Select, TextLink, cx } from "@/app/components/ui";
+import {
+  Button,
+  Card,
+  Field,
+  Message,
+  Readout,
+  Screen,
+  Segmented,
+  Select,
+  TextLink,
+  cx,
+} from "@/app/components/ui";
 
+type StatsTab = "strength" | "cardio" | "steps" | "weight" | "checkin" | "heatmap";
 type Workout = StrengthWorkout & {
   cardio_sessions: { activity: string; duration_min: number | null }[] | null;
 };
@@ -32,8 +62,10 @@ type ChartPoint = {
   weight?: number;
   reps?: number;
   bodyWeight?: number | null;
+  isPr?: boolean;
   duration?: number;
   value?: number;
+  avg7?: number;
   target?: number;
   energy?: number | null;
   satiety?: number | null;
@@ -44,38 +76,55 @@ type ChartPoint = {
   stress?: number | null;
 };
 
-type KpiTile = {
-  label: string;
-  value: string;
-  sub?: string;
-  tone?: "lime" | "coral" | "ice" | "lilac" | "gold";
-};
+type ReadinessFactorKey = "energy" | "sleep" | "satiety" | "fatigue" | "soreness" | "stress" | "waterLiters";
 
-const tooltipStyle = {
-  backgroundColor: "var(--card)",
-  border: "1px solid var(--card-border-strong)",
-  color: "var(--foreground)",
-  borderRadius: "10px",
-  padding: "10px 12px",
-  boxShadow: "0 12px 28px -8px rgba(0, 0, 0, 0.25)",
-  fontSize: "12.5px",
-};
-const tooltipClass = "rounded-md border border-card-border-strong bg-card px-3 py-2.5 text-[12.5px] font-semibold shadow-lg";
-const showDotsThreshold = 24;
-const chartCursor = { stroke: "var(--chart-axis)", strokeDasharray: "4 4", strokeOpacity: 0.6 };
-const axisTickStyle = { fill: "var(--chart-axis)", fontFamily: "var(--font-jetbrains-mono), monospace" };
+const READINESS_FACTORS: {
+  key: ReadinessFactorKey;
+  labelRo: string;
+  labelEn: string;
+  stroke: string;
+  axis: "score" | "water";
+}[] = [
+  { key: "energy", labelRo: "Energie", labelEn: "Energy", stroke: chartTheme.colors.accentText, axis: "score" },
+  { key: "sleep", labelRo: "Somn", labelEn: "Sleep", stroke: chartTheme.colors.lilac, axis: "score" },
+  { key: "satiety", labelRo: "Sațietate", labelEn: "Satiety", stroke: chartTheme.colors.gold, axis: "score" },
+  { key: "fatigue", labelRo: "Oboseală", labelEn: "Fatigue", stroke: chartTheme.colors.coral, axis: "score" },
+  { key: "soreness", labelRo: "Febră", labelEn: "Soreness", stroke: chartTheme.colors.red, axis: "score" },
+  { key: "stress", labelRo: "Stres", labelEn: "Stress", stroke: chartTheme.colors.text2, axis: "score" },
+  { key: "waterLiters", labelRo: "Apă (L)", labelEn: "Water (L)", stroke: chartTheme.colors.ice, axis: "water" },
+];
 
-function makeDot(stroke: string, show: boolean) {
-  if (!show) return false;
-  return { r: 3.5, fill: "var(--card)", stroke, strokeWidth: 2 };
+// 8px lime diamond PR point marker (Section 3.12 & 4.4)
+function PrDiamondDot(props: { cx?: number; cy?: number; payload?: ChartPoint }) {
+  const { cx: x, cy: y, payload } = props;
+  if (typeof x !== "number" || typeof y !== "number") return null;
+  if (payload?.isPr) {
+    const r = chartTheme.series.prDiamondSize / 2;
+    return (
+      <polygon
+        points={`${x},${y - r} ${x + r},${y} ${x},${y + r} ${x - r},${y}`}
+        fill={chartTheme.colors.accent}
+        stroke={chartTheme.colors.accentText}
+        strokeWidth={1.5}
+      />
+    );
+  }
+  return <circle cx={x} cy={y} r={2.5} fill={chartTheme.colors.coral} />;
 }
 
-function makeActiveDot(fill: string) {
-  return { r: 6, fill, stroke: "var(--card)", strokeWidth: 2.5 };
+// 40% coral small squares for reps on secondary axis
+function RepsSquareDot(props: { cx?: number; cy?: number }) {
+  const { cx: x, cy: y } = props;
+  if (typeof x !== "number" || typeof y !== "number") return null;
+  return <rect x={x - 2.5} y={y - 2.5} width={5} height={5} fill={chartTheme.colors.coral} opacity={0.45} />;
 }
 
 export default function StatsPage() {
-  return <Suspense><StatsContent /></Suspense>;
+  return (
+    <Suspense>
+      <StatsContent />
+    </Suspense>
+  );
 }
 
 function StatsContent() {
@@ -83,7 +132,10 @@ function StatsContent() {
   const { unit, toUnit } = useUnits();
   const router = useRouter();
   const params = useSearchParams();
-  const mode = chartMode(params.get("mode"));
+  const rawMode = params.get("mode");
+  const tab: StatsTab = rawMode === "heatmap" ? "heatmap" : chartMode(rawMode);
+  const fetchMode = tab === "heatmap" ? "strength" : tab;
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
@@ -98,7 +150,11 @@ function StatsContent() {
   const [selectedCardio, setSelectedCardio] = useState<string>(CARDIO_ACTIVITIES[0]);
   const [timeRange, setTimeRange] = useState(30);
   const [wrappedOpen, setWrappedOpen] = useState(false);
-  const requestKey = `${mode}:${timeRange}:${retry}`;
+  const [activeFactors, setActiveFactors] = useState<Set<ReadinessFactorKey>>(
+    () => new Set<ReadinessFactorKey>(["energy", "sleep", "fatigue", "waterLiters"]),
+  );
+
+  const requestKey = `${fetchMode}:${timeRange}:${retry}`;
   const isLoading = loading || loadedKey !== requestKey;
 
   useEffect(() => {
@@ -117,7 +173,7 @@ function StatsContent() {
         const cutoffStr = timeRange === 7300 ? "1970-01-01" : localDate(cutoff);
         const endDate = localDate();
 
-        if (mode === "strength" || mode === "cardio") {
+        if (fetchMode === "strength" || fetchMode === "cardio") {
           type ApiWorkoutList = {
             items: {
               performedOn: string;
@@ -131,7 +187,7 @@ function StatsContent() {
           const PAGE = 500;
           for (let offset = 0; ; offset += PAGE) {
             const q = new URLSearchParams({
-              mode,
+              mode: fetchMode,
               from: cutoffStr,
               to: endDate,
               limit: String(PAGE),
@@ -159,7 +215,7 @@ function StatsContent() {
           }
           rows.sort((a, b) => a.performed_on.localeCompare(b.performed_on));
           setWorkoutData(rows);
-          if (mode === "strength") {
+          if (fetchMode === "strength") {
             try {
               const q = new URLSearchParams({ from: cutoffStr, to: endDate });
               const data = await clientApi<{ date: string; weightKg: number }[]>(`/metrics/weight?${q.toString()}`);
@@ -169,14 +225,14 @@ function StatsContent() {
               if (!cancelled) setBodyWeightError(err instanceof Error ? err.message : "load-failed");
             }
           }
-        } else if (mode === "checkin") {
+        } else if (fetchMode === "checkin") {
           const q = new URLSearchParams({ from: cutoffStr, to: endDate });
           const data = await clientApi<({ date: string } & CheckinValues)[]>(`/metrics/checkin?${q.toString()}`);
           if (cancelled) return;
           setCheckins(data.map((row) => ({ ...row, note: row.note ?? "" })));
         } else {
           const q = new URLSearchParams({ from: cutoffStr, to: endDate });
-          if (mode === "steps") {
+          if (fetchMode === "steps") {
             const [stepRows, profile] = await Promise.all([
               clientApi<{ date: string; steps: number }[]>(`/metrics/steps?${q.toString()}`),
               clientApi<ApiProfile>("/profile"),
@@ -198,47 +254,63 @@ function StatsContent() {
       } finally {
         if (!cancelled) {
           setLoading(false);
-          setLoadedKey(`${mode}:${timeRange}:${retry}`);
+          setLoadedKey(`${fetchMode}:${timeRange}:${retry}`);
         }
       }
     }
     void fetchData();
-    return () => { cancelled = true; };
-  }, [timeRange, retry, mode]);
+    return () => {
+      cancelled = true;
+    };
+  }, [timeRange, retry, fetchMode]);
 
-  // Charts and CSV show the user's unit; the data stays in kg until this point.
-  const strengthData = useMemo(
-    () =>
-      withBodyWeights(
-        getStrengthProgression(workoutData, selectedExercise, locale),
-        bodyWeights,
-      ).map((point) => ({
-        ...point,
-        weight: toUnit(point.weight),
-        bodyWeight: point.bodyWeight == null ? point.bodyWeight : toUnit(point.bodyWeight),
-      })),
-    [workoutData, selectedExercise, locale, bodyWeights, toUnit],
-  );
+  const strengthData = useMemo(() => {
+    const base = withBodyWeights(
+      getStrengthProgression(workoutData, selectedExercise, locale),
+      bodyWeights,
+    );
+    const out: (ReturnType<typeof withBodyWeights>[number] & { isPr: boolean })[] = [];
+    let bestSoFar = 0;
+    for (const pt of base) {
+      const wUnit = toUnit(pt.weight);
+      const isPr = wUnit > bestSoFar && wUnit > 0;
+      if (isPr) bestSoFar = wUnit;
+      out.push({
+        ...pt,
+        weight: wUnit,
+        bodyWeight: pt.bodyWeight == null ? pt.bodyWeight : toUnit(pt.bodyWeight),
+        isPr,
+      });
+    }
+    return out;
+  }, [workoutData, selectedExercise, locale, bodyWeights, toUnit]);
+
   const hasBodyWeights = strengthData.some((point) => point.bodyWeight != null);
 
   const chartData: ChartPoint[] = useMemo(() => {
-    if (mode === "strength") return strengthData;
-    if (mode === "cardio") {
+    if (fetchMode === "strength") return strengthData;
+    if (fetchMode === "cardio") {
       return workoutData.flatMap((workout) => {
         const sessions = workout.cardio_sessions?.filter((session) => session.activity === selectedCardio);
         return sessions?.length
           ? [
               {
-                date: new Date(`${workout.performed_on}T00:00:00`).toLocaleDateString(locale, { month: "short", day: "numeric" }),
+                date: new Date(`${workout.performed_on}T00:00:00`).toLocaleDateString(locale, {
+                  month: "short",
+                  day: "numeric",
+                }),
                 duration: sessions.reduce((sum, session) => sum + Number(session.duration_min || 0), 0),
               },
             ]
           : [];
       });
     }
-    if (mode === "checkin") {
+    if (fetchMode === "checkin") {
       return checkinSeries(checkins).map((row) => ({
-        date: new Date(`${row.date}T00:00:00`).toLocaleDateString(locale, { month: "short", day: "numeric" }),
+        date: new Date(`${row.date}T00:00:00`).toLocaleDateString(locale, {
+          month: "short",
+          day: "numeric",
+        }),
         energy: row.energy,
         satiety: row.satiety,
         sleep: row.sleep,
@@ -248,102 +320,106 @@ function StatsContent() {
         stress: row.stress,
       }));
     }
-    return measurementPoints(measurements, locale).map((day) => ({
+    const pts = measurementPoints(measurements, locale);
+    const converted = pts.map((day) => ({
       date: day.label,
-      value: mode === "weight" ? toUnit(day.value) : day.value,
-      ...(mode === "steps" ? { target: stepsGoal } : {}),
+      value: fetchMode === "weight" ? toUnit(day.value) : day.value,
+      ...(fetchMode === "steps" ? { target: stepsGoal } : {}),
     }));
-  }, [mode, strengthData, workoutData, selectedCardio, locale, checkins, measurements, toUnit, stepsGoal]);
+    if (fetchMode === "weight") {
+      return converted.map((pt, idx) => {
+        const windowSlice = converted.slice(Math.max(0, idx - 6), idx + 1);
+        const avg = windowSlice.reduce((s, item) => s + (item.value ?? 0), 0) / windowSlice.length;
+        return { ...pt, avg7: Math.round(avg * 100) / 100 };
+      });
+    }
+    return converted;
+  }, [fetchMode, strengthData, workoutData, selectedCardio, locale, checkins, measurements, toUnit, stepsGoal]);
 
-  // Mode-aware summary KPIs rendered above the chart.
-  const kpis: KpiTile[] = useMemo(() => {
+  // 3 summary Readout values separated by vertical rules above each chart (Section 4.4)
+  const summaryStats = useMemo((): { label: string; value: string; unit?: string; tone?: "accent" }[] => {
     if (isLoading || chartData.length === 0) return [];
     const fmtNum = (n: number, digits = 1) => Number(n.toFixed(digits)).toLocaleString(locale);
 
-    if (mode === "strength") {
+    if (fetchMode === "strength") {
       const weights = chartData.map((p) => p.weight ?? 0);
       const peak = Math.max(...weights);
       const first = chartData[0];
       const latest = chartData[chartData.length - 1];
       const delta = (latest.weight ?? 0) - (first.weight ?? 0);
       return [
-        { label: t("Maxim perioadă", "Period peak"), value: `${fmtNum(peak)} ${unit}`, tone: "lime" },
-        { label: t("Ultima sesiune", "Latest"), value: `${fmtNum(latest.weight ?? 0)} ${unit}`, sub: latest.reps ? `${latest.reps} reps` : undefined },
+        { label: t("MAXIM PERIOADĂ", "PERIOD BEST"), value: fmtNum(peak), unit: unit.toUpperCase() },
         {
-          label: t("Evoluție", "Delta"),
-          value: `${delta > 0 ? "+" : ""}${fmtNum(delta)} ${unit}`,
-          tone: delta > 0 ? "lime" : delta < 0 ? "coral" : undefined,
+          label: t("EVOLUȚIE", "CHANGE"),
+          value: `${delta >= 0 ? "+" : "−"}${fmtNum(Math.abs(delta))}`,
+          unit: unit.toUpperCase(),
+          tone: delta > 0 ? ("accent" as const) : undefined,
         },
-        { label: t("Sesiuni", "Sessions"), value: String(chartData.length) },
+        {
+          label: t("ULTIMUL SET", "LATEST SET"),
+          value: `${fmtNum(latest.weight ?? 0)} × ${latest.reps ?? 0}`,
+          unit: unit.toUpperCase(),
+        },
       ];
     }
-
-    if (mode === "cardio") {
+    if (fetchMode === "cardio") {
       const durations = chartData.map((p) => p.duration ?? 0);
       const total = durations.reduce((a, b) => a + b, 0);
       const peak = Math.max(...durations);
       return [
-        { label: t("Total", "Total"), value: `${Math.round(total).toLocaleString(locale)} min`, tone: "coral" },
-        { label: t("Medie", "Average"), value: `${Math.round(total / durations.length)} min` },
-        { label: t("Maxim", "Longest"), value: `${Math.round(peak)} min` },
-        { label: t("Sesiuni", "Sessions"), value: String(chartData.length) },
+        { label: t("TOTAL", "TOTAL"), value: Math.round(total).toLocaleString(locale), unit: "MIN" },
+        { label: t("MEDIE", "AVERAGE"), value: String(Math.round(total / durations.length)), unit: "MIN" },
+        { label: t("MAXIM", "LONGEST"), value: String(Math.round(peak)), unit: "MIN" },
       ];
     }
-
-    if (mode === "steps") {
+    if (fetchMode === "steps") {
       const vals = chartData.map((p) => p.value ?? 0);
       const avg = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
       const peak = Math.max(...vals);
       const hitGoal = vals.filter((v) => v >= stepsGoal).length;
       return [
-        { label: t("Medie zilnică", "Daily avg"), value: avg.toLocaleString(locale), tone: avg >= stepsGoal ? "lime" : "gold" },
-        { label: t("Maxim", "Best day"), value: peak.toLocaleString(locale) },
-        { label: t("Obiectiv atins", "Goals hit"), value: `${hitGoal}/${vals.length}`, tone: "lime" },
-        { label: t("Obiectiv", "Target"), value: stepsGoal.toLocaleString(locale) },
+        { label: t("MEDIE ZILNICĂ", "DAILY AVG"), value: avg.toLocaleString(locale) },
+        { label: t("ZI DE TOP", "BEST DAY"), value: peak.toLocaleString(locale) },
+        { label: t("OBIECTIV ATINS", "GOAL HIT"), value: `${hitGoal}/${vals.length}`, tone: "accent" as const },
       ];
     }
-
-    if (mode === "weight") {
+    if (fetchMode === "weight") {
       const vals = chartData.map((p) => p.value ?? 0);
       const latest = vals[vals.length - 1];
       const delta = latest - vals[0];
-      const min = Math.min(...vals);
-      const max = Math.max(...vals);
+      const avg7 = chartData[chartData.length - 1]?.avg7 ?? latest;
       return [
-        { label: t("Ultima", "Latest"), value: `${fmtNum(latest)} ${unit}`, tone: "lilac" },
-        { label: t("Schimbare", "Change"), value: `${delta > 0 ? "+" : ""}${fmtNum(delta)} ${unit}`, tone: delta !== 0 ? "ice" : undefined },
-        { label: t("Min / Max", "Range"), value: `${fmtNum(min)}–${fmtNum(max)}`, sub: unit },
-        { label: t("Cântăriri", "Entries"), value: String(vals.length) },
+        { label: t("ULTIMA", "LATEST"), value: fmtNum(latest), unit: unit.toUpperCase() },
+        { label: t("MEDIE 7 ZILE", "7D TREND"), value: fmtNum(avg7), unit: unit.toUpperCase() },
+        {
+          label: t("SCHIMBARE", "DELTA"),
+          value: `${delta >= 0 ? "+" : "−"}${fmtNum(Math.abs(delta))}`,
+          unit: unit.toUpperCase(),
+        },
       ];
     }
-
-    const avgField = (field: "energy" | "satiety" | "sleep" | "fatigue" | "soreness" | "stress") => {
+    const avgField = (field: "energy" | "sleep" | "fatigue") => {
       const vals = chartData.map((p) => p[field]).filter((v): v is number => typeof v === "number");
-      if (!vals.length) return "—";
-      return `${(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1)}/10`;
+      return vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : "—";
     };
-    const waterVals = chartData.map((p) => p.waterLiters).filter((v): v is number => typeof v === "number");
-    const avgWater = waterVals.length
-      ? `${(waterVals.reduce((a, b) => a + b, 0) / waterVals.length).toFixed(2)} L`
-      : "—";
     return [
-      { label: t("Medie apă", "Avg water"), value: avgWater, tone: "ice" },
-      { label: t("Medie energie", "Avg energy"), value: avgField("energy"), tone: "lime" },
-      { label: t("Medie oboseală", "Avg fatigue"), value: avgField("fatigue"), tone: "coral" },
-      { label: t("Medie somn", "Avg sleep"), value: avgField("sleep"), tone: "lilac" },
+      { label: t("ENERGIE", "ENERGY"), value: avgField("energy"), unit: "/10" },
+      { label: t("SOMN", "SLEEP"), value: avgField("sleep"), unit: "/10" },
+      { label: t("OBOSEALĂ", "FATIGUE"), value: avgField("fatigue"), unit: "/10" },
     ];
-  }, [isLoading, chartData, mode, unit, stepsGoal, locale, t]);
+  }, [isLoading, chartData, fetchMode, unit, stepsGoal, locale, t]);
 
   function exportCsv() {
     try {
-      const url = URL.createObjectURL(new Blob(
-        [strengthProgressionCsv(strengthData, selectedExercise, unit)],
-        { type: "text/csv;charset=utf-8;" },
-      ));
+      const url = URL.createObjectURL(
+        new Blob([strengthProgressionCsv(strengthData, selectedExercise, unit)], {
+          type: "text/csv;charset=utf-8;",
+        }),
+      );
       const link = document.createElement("a");
       link.href = url;
-      const exerciseName = selectedExercise.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
-      link.download = `strength-${exerciseName}-${timeRange === 7300 ? "all" : `${timeRange}d`}.csv`;
+      const slug = selectedExercise.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
+      link.download = `strength-${slug}-${timeRange === 7300 ? "all" : `${timeRange}d`}.csv`;
       document.body.appendChild(link);
       try {
         link.click();
@@ -356,30 +432,17 @@ function StatsContent() {
     }
   }
 
-  const errorMessage = error === "unauthorized"
-    ? t("Sesiune expirată. Autentifică-te din nou.", "Session expired. Please sign in again.")
-    : error === "weight-setup"
-      ? t("Urmărirea greutății necesită migrarea bazei de date. Consultă README.", "Weight tracking requires the database migration. See README.")
-      : error === "checkin-setup"
-        ? t("Check-in-ul necesită migrarea bazei de date. Consultă README.", "Check-ins require the database migration. See README.")
-        : error === "export-failed"
-          ? t("Exportul CSV a eșuat. Încearcă din nou.", "CSV export failed. Please retry.")
-          : t("Nu am putut încărca datele graficului.", "Unable to load chart data.") + (error && error !== "load-failed" ? ` (${error})` : "");
-
-  const measurementMode = mode === "steps" || mode === "weight";
-  const checkinMode = mode === "checkin";
-  const chartTitle = mode === "strength"
-    ? localizedExercise(selectedExercise, language)
-    : mode === "cardio"
-      ? cardioName(selectedCardio, language)
-      : mode === "checkin"
-        ? t("Stare zilnică", "Daily readiness")
-        : mode === "steps"
-          ? t("Pași zilnici", "Daily steps")
-          : t(`Greutate corporală (${unit})`, `Body weight (${unit})`);
+  function toggleFactor(key: ReadinessFactorKey) {
+    setActiveFactors((prev) => {
+      const next = new Set(prev);
+      if (next.has(key) && next.size > 1) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
 
   const heatmapSets: HeatmapSetInput[] = useMemo(() => {
-    if (mode !== "strength") return [];
+    if (fetchMode !== "strength") return [];
     const list: HeatmapSetInput[] = [];
     for (const w of workoutData) {
       for (const s of w.workout_sets ?? []) {
@@ -393,10 +456,10 @@ function StatsContent() {
       }
     }
     return list;
-  }, [mode, workoutData]);
+  }, [fetchMode, workoutData]);
 
   const wrappedSummary = useMemo(() => {
-    if (mode !== "strength" || workoutData.length === 0) return null;
+    if (fetchMode !== "strength" || workoutData.length === 0) return null;
     const periodMap: Record<number, { ro: string; en: string }> = {
       7: { ro: "Ultimele 7 zile", en: "Last 7 days" },
       30: { ro: "Ultimele 30 de zile", en: "Last 30 days" },
@@ -423,372 +486,427 @@ function StatsContent() {
         periodLabelEn: period.en,
       },
     );
-  }, [mode, workoutData, timeRange]);
+  }, [fetchMode, workoutData, timeRange]);
+
+  const errorMessage =
+    error === "unauthorized"
+      ? t("Sesiune expirată. Autentifică-te din nou.", "Session expired. Please sign in again.")
+      : error === "export-failed"
+        ? t("Exportul CSV a eșuat.", "CSV export failed.")
+        : t("Nu am putut încărca datele graficului.", "Unable to load chart data.");
+
+  const measurementMode = fetchMode === "steps" || fetchMode === "weight";
+  const checkinMode = fetchMode === "checkin";
 
   return (
     <Screen
-      title={t("Progres & analiză", "Progress & Analytics")}
-      right={
-        mode === "strength" ? (
-          <div className="flex items-center gap-2">
+      width="wide"
+      back={false}
+      eyebrow={t("ANALITICĂ & TELEMETRIE", "ANALYTICS & TELEMETRY")}
+      title={t("Progres", "Progress")}
+      actions={
+        fetchMode === "strength" ? (
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="secondary"
-              small
-              icon={Sparkles}
+              size="sm"
+              icon={Share2}
               onClick={() => setWrappedOpen(true)}
               disabled={isLoading || !wrappedSummary}
             >
               Wrapped
             </Button>
-            <Button variant="secondary" small icon={Download} onClick={exportCsv} disabled={isLoading || !strengthData.length}>
-              {t("Export CSV", "Export CSV")}
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={Download}
+              onClick={exportCsv}
+              disabled={isLoading || !strengthData.length}
+            >
+              CSV
             </Button>
           </div>
         ) : undefined
       }
     >
       <Segmented
-        label={t("Tip de grafic", "Chart type")}
-        value={mode}
+        size="md"
+        scroll
+        label={t("Tip analiză", "Analytics tab")}
+        value={tab}
         onChange={(value) => router.replace(`/stats?mode=${value}`, { scroll: false })}
         options={[
           { value: "strength", label: t("Forță", "Strength") },
-          { value: "cardio", label: t("Cardio", "Cardio") },
+          { value: "cardio", label: "Cardio" },
           { value: "steps", label: t("Pași", "Steps") },
-          { value: "weight", label: t("Greutate", "Weight") },
-          { value: "checkin", label: t("Stare", "Readiness") },
+          { value: "weight", label: t("Greutate", "Body weight") },
+          { value: "checkin", label: t("Pregătire", "Readiness") },
+          { value: "heatmap", label: t("Hartă musculară", "Heatmap") },
         ]}
       />
 
       {error && !isLoading && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-border bg-red-soft p-3.5 text-sm font-semibold text-red-text">
-          <p>{errorMessage}</p>
-          <Button variant="soft" tone="red" small onClick={() => setRetry((value) => value + 1)}>{t("Reîncearcă", "Retry")}</Button>
-        </div>
+        <Message
+          tone="red"
+          action={
+            <Button variant="ghost" size="sm" onClick={() => setRetry((n) => n + 1)}>
+              {t("Reîncearcă", "Retry")}
+            </Button>
+          }
+        >
+          {errorMessage}
+        </Message>
       )}
 
-      {/* Summary KPI strip */}
-      {kpis.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {kpis.map((kpi) => {
-            const valTone =
-              kpi.tone === "lime"
-                ? "text-lime-text"
-                : kpi.tone === "coral"
-                  ? "text-coral-text"
-                  : kpi.tone === "ice"
-                    ? "text-ice-text"
-                    : kpi.tone === "lilac"
-                      ? "text-lilac-text"
-                      : kpi.tone === "gold"
-                        ? "text-gold-text"
-                        : "text-foreground";
-            return (
-              <Card key={kpi.label} className="gap-1 p-4">
-                <Eyebrow>{kpi.label}</Eyebrow>
-                <p className="flex items-baseline gap-1.5">
-                  <span className={cx("font-mono text-[22px] font-bold leading-tight tracking-[-0.03em] tabular-nums", valTone)}>
-                    {kpi.value}
-                  </span>
-                  {kpi.sub && <span className="font-mono text-[11px] text-muted">{kpi.sub}</span>}
-                </p>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+      {/* Heatmap-only tab view */}
+      {tab === "heatmap" ? (
+        isLoading ? (
+          <p role="status" className="type-micro py-12 text-center text-text-3">
+            {t("SE ÎNCARCĂ HARTA MUSCULARĂ...", "LOADING HEATMAP...")}
+          </p>
+        ) : (
+          <BodyHeatmapCard sets={heatmapSets} today={localDate()} maxWindowDays={Math.max(30, timeRange)} />
+        )
+      ) : (
+        <Card variant="rule" pad="none" className="gap-5 pt-5">
+          {/* Controls row: exercise/cardio Select + range Segmented sm */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            {!measurementMode && !checkinMode ? (
+              <div className="w-full sm:max-w-xs">
+                <Field
+                  label={
+                    fetchMode === "strength"
+                      ? t("EXERCIȚIU", "EXERCISE")
+                      : t("ACTIVITATE CARDIO", "CARDIO ACTIVITY")
+                  }
+                >
+                  {fetchMode === "strength" ? (
+                    <Select
+                      searchable
+                      title={t("Exercițiu", "Exercise")}
+                      value={selectedExercise}
+                      onChange={setSelectedExercise}
+                      options={EXERCISES.map((ex) => ({ value: ex, label: localizedExercise(ex, language) }))}
+                    />
+                  ) : (
+                    <Select
+                      title={t("Activitate", "Activity")}
+                      value={selectedCardio}
+                      onChange={setSelectedCardio}
+                      options={CARDIO_ACTIVITIES.map((act) => ({ value: act, label: cardioName(act, language) }))}
+                    />
+                  )}
+                </Field>
+              </div>
+            ) : (
+              <div />
+            )}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[296px_minmax(0,1fr)] lg:items-start lg:gap-5">
-        <Card aria-label={t("Filtre grafic", "Chart filters")}>
-          <Eyebrow>{t("Parametri analiză", "Analysis controls")}</Eyebrow>
-          {!measurementMode && !checkinMode && (
-            <Field label={mode === "strength" ? t("Exercițiu urmărit", "Tracked exercise") : t("Activitate cardio", "Cardio activity")}>
-              {mode === "strength" ? (
-                <Select
-                  searchable
-                  title={t("Exercițiu urmărit", "Tracked exercise")}
-                  value={selectedExercise}
-                  onChange={setSelectedExercise}
-                  options={EXERCISES.map((exercise) => ({ value: exercise, label: localizedExercise(exercise, language) }))}
-                />
-              ) : (
-                <Select
-                  title={t("Activitate cardio", "Cardio activity")}
-                  value={selectedCardio}
-                  onChange={setSelectedCardio}
-                  options={CARDIO_ACTIVITIES.map((activity) => ({ value: activity, label: cardioName(activity, language) }))}
-                />
-              )}
-            </Field>
-          )}
-          <div className="flex flex-col gap-1.5">
-            <Label>{t("Perioadă analizată", "Time period")}</Label>
             <Segmented
-              inCard
-              label={t("Perioadă analizată", "Time period")}
+              size="sm"
+              scroll
+              label={t("Perioadă", "Range")}
               value={String(timeRange)}
-              onChange={(value) => setTimeRange(Number(value))}
+              onChange={(val) => setTimeRange(Number(val))}
               options={[
-                { label: t("7Z", "7D"), days: 7 },
-                { label: t("1L", "1M"), days: 30 },
-                { label: t("3L", "3M"), days: 90 },
-                { label: t("6L", "6M"), days: 180 },
-                { label: t("1A", "1Y"), days: 365 },
-                { label: t("2A", "2Y"), days: 730 },
-                { label: t("TOT", "ALL"), days: 7300 },
-              ].map((range) => ({ value: String(range.days), label: range.label }))}
+                { value: "7", label: "7D" },
+                { value: "30", label: "1M" },
+                { value: "90", label: "3M" },
+                { value: "180", label: "6M" },
+                { value: "365", label: "1Y" },
+                { value: "7300", label: t("TOT", "ALL") },
+              ]}
             />
           </div>
+
+          {/* 3-column summary Readout strip divided by vertical rules */}
+          {summaryStats.length > 0 && (
+            <div className="grid grid-cols-1 divide-y divide-line border-y border-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              {summaryStats.map((stat) => (
+                <div key={stat.label} className="px-4 py-3 first:pl-0">
+                  <Readout
+                    label={stat.label}
+                    value={stat.value}
+                    unit={stat.unit}
+                    tone={stat.tone}
+                    size="m"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Readiness factor toggle chips (Section 4.4: no legend box) */}
           {checkinMode && (
-            <p className="border-t border-card-border pt-3 text-[12.5px] text-soft">
-              {t(
-                "Apă (L, axa dreaptă) și scorurile zilnice (1–10): energie, sațietate, somn, oboseală, febră musculară și stres. Zilele fără răspuns nu sunt considerate zero.",
-                "Water (L, right axis) and daily scores (1–10): energy, satiety, sleep, fatigue, soreness, and stress. Unanswered days are not counted as zero.",
-              )}
-            </p>
-          )}
-          {measurementMode && (
-            <p className="border-t border-card-border pt-3 text-[12.5px] text-soft">
-              {mode === "steps"
-                ? t("Pașii înregistrați zilnic și obiectivul tău curent.", "Your recorded daily steps and current goal.")
-                : t(`Cântăririle tale în ${unit}. Zilele fără înregistrări nu sunt considerate zero.`, `Your weigh-ins in ${unit}. Days without an entry are not counted as zero.`)}
-            </p>
-          )}
-        </Card>
-
-        <Card aria-label={t("Grafic evoluție", "Progress chart")} className="min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-col gap-0.5">
-              <Eyebrow>{t("Evoluție în timp", "Trend line")}</Eyebrow>
-              <h2 className="text-[19px] font-bold tracking-[-0.02em]">{chartTitle}</h2>
+            <div className="flex flex-wrap gap-2">
+              {READINESS_FACTORS.map((f) => {
+                const active = activeFactors.has(f.key);
+                return (
+                  <button
+                    key={f.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => toggleFactor(f.key)}
+                    className={cx(
+                      "type-micro inline-flex h-8 items-center gap-1.5 rounded-sm border px-2.5 transition-colors dur-fast",
+                      active
+                        ? "border-line-strong bg-control text-text"
+                        : "border-line bg-well text-text-3 hover:text-text-2",
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="size-2 rounded-full"
+                      style={{ backgroundColor: f.stroke, opacity: active ? 1 : 0.35 }}
+                    />
+                    {t(f.labelRo, f.labelEn)}
+                  </button>
+                );
+              })}
             </div>
-            <span className="font-mono text-[11px] text-muted tabular-nums">
-              {chartData.length} {t("puncte", "pts")}
-            </span>
-          </div>
+          )}
 
-          {isLoading ? (
-            <p role="status" className="flex min-h-[320px] items-center justify-center font-mono text-xs text-muted">
-              {t("Analizăm datele...", "Loading chart data...")}
-            </p>
-          ) : chartData.length === 0 || (error && error !== "export-failed") ? (
-            <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 text-center text-muted">
-              <p className="text-sm font-medium">
-                {error
-                  ? t("Graficul nu este disponibil. Reîncearcă încărcarea datelor.", "Chart unavailable. Please retry loading.")
-                  : t("Nu există înregistrări în această perioadă.", "No entries in this period.")}
+          {/* Chart plot inside L2 well: 280px mobile / 360px desktop */}
+          <Card variant="well" pad="md">
+            {isLoading ? (
+              <p role="status" className="type-micro flex h-72 items-center justify-center text-text-3 lg:h-96">
+                {t("SE ÎNCARCĂ DATELE...", "LOADING DATA...")}
               </p>
-              {(measurementMode || checkinMode) && !error && <TextLink href="/">{t("Adaugă o înregistrare", "Add an entry")}</TextLink>}
-            </div>
-          ) : (
-            <div className="h-[300px] w-full min-w-0 sm:h-[380px] lg:h-[440px]">
-              <ResponsiveContainer width="100%" height="100%">
-                {checkinMode ? (
-                  <ComposedChart data={chartData} margin={{ top: 12, right: 12, left: -10, bottom: 10 }}>
-                    <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="4 4" vertical={false} />
-                    <XAxis dataKey="date" fontSize={10.5} tickLine={false} axisLine={false} tick={axisTickStyle} dy={10} />
-                    <YAxis yAxisId="score" fontSize={10.5} tickLine={false} axisLine={false} tick={axisTickStyle} domain={[1, 10]} ticks={[1, 3, 5, 7, 10]} allowDecimals={false} />
-                    {chartData.some((p) => typeof p.waterLiters === "number") && (
-                      <YAxis yAxisId="water" orientation="right" fontSize={10.5} tickLine={false} axisLine={false} tick={axisTickStyle} domain={[0, (max: number) => Math.max(4, Math.ceil(max + 0.5))]} unit=" L" />
-                    )}
-                    <Tooltip cursor={chartCursor} contentStyle={tooltipStyle} labelStyle={{ color: "var(--muted)", fontSize: 11, fontFamily: "var(--font-jetbrains-mono), monospace" }} itemStyle={{ fontWeight: 600 }} />
-                    <Legend wrapperStyle={{ paddingTop: 22, fontSize: 12 }} iconType="circle" />
-                    <Line yAxisId="score" type="monotone" dataKey="energy" name={t("Energie", "Energy")} stroke="var(--lime-text)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"
-                      dot={makeDot("var(--lime-text)", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("var(--lime-text)")} connectNulls animationDuration={450} />
-                    <Line yAxisId="score" type="monotone" dataKey="satiety" name={t("Sațietate", "Satiety")} stroke="var(--gold-text)" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round"
-                      dot={makeDot("var(--gold-text)", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("var(--gold-text)")} connectNulls animationDuration={450} />
-                    <Line yAxisId="score" type="monotone" dataKey="sleep" name={t("Somn", "Sleep")} stroke="var(--lilac-text)" strokeWidth={2.25} strokeDasharray="5 4" strokeLinecap="round" strokeLinejoin="round"
-                      dot={makeDot("var(--lilac-text)", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("var(--lilac-text)")} connectNulls animationDuration={450} />
-                    {chartData.some((p) => typeof p.fatigue === "number") && (
-                      <Line yAxisId="score" type="monotone" dataKey="fatigue" name={t("Oboseală", "Fatigue")} stroke="var(--coral-text)" strokeWidth={2.25} strokeLinecap="round" strokeLinejoin="round"
-                        dot={makeDot("var(--coral-text)", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("var(--coral-text)")} connectNulls animationDuration={450} />
-                    )}
-                    {chartData.some((p) => typeof p.soreness === "number") && (
-                      <Line yAxisId="score" type="monotone" dataKey="soreness" name={t("Febră musculară", "Soreness")} stroke="#f59e0b" strokeWidth={2} strokeDasharray="3 3" strokeLinecap="round" strokeLinejoin="round"
-                        dot={makeDot("#f59e0b", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("#f59e0b")} connectNulls animationDuration={450} />
-                    )}
-                    {chartData.some((p) => typeof p.stress === "number") && (
-                      <Line yAxisId="score" type="monotone" dataKey="stress" name={t("Stres", "Stress")} stroke="#ec4899" strokeWidth={2} strokeDasharray="2 3" strokeLinecap="round" strokeLinejoin="round"
-                        dot={makeDot("#ec4899", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("#ec4899")} connectNulls animationDuration={450} />
-                    )}
-                    {chartData.some((p) => typeof p.waterLiters === "number") && (
-                      <Line yAxisId="water" type="monotone" dataKey="waterLiters" name={t("Apă (L)", "Water (L)")} stroke="var(--ice-text)" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round"
-                        dot={makeDot("var(--ice-text)", chartData.length <= showDotsThreshold)} activeDot={makeActiveDot("var(--ice-text)")} connectNulls animationDuration={450} />
-                    )}
-                  </ComposedChart>
-                ) : measurementMode ? (
-                  <ComposedChart data={chartData} margin={{ top: 12, right: 12, left: -10, bottom: 10 }}>
-                    <defs>
-                      <linearGradient id="stats-measurement-fill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor={mode === "steps" ? "var(--lime-text)" : "var(--lilac-text)"} stopOpacity={0.26} />
-                        <stop offset="100%" stopColor={mode === "steps" ? "var(--lime-text)" : "var(--lilac-text)"} stopOpacity={0.01} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="4 4" vertical={false} />
-                    <XAxis dataKey="date" fontSize={10.5} tickLine={false} axisLine={false} tick={axisTickStyle} dy={10} />
-                    <YAxis
-                      fontSize={10.5}
-                      tickLine={false}
-                      axisLine={false}
-                      tick={axisTickStyle}
-                      allowDecimals={mode === "weight"}
-                      domain={
-                        mode === "steps"
-                          ? [0, (max: number) => Math.max(max, stepsGoal) + 2000]
-                          : [(min: number) => Math.max(0, Math.floor(min - 1)), (max: number) => Math.ceil(max + 1)]
-                      }
-                      unit={mode === "weight" ? ` ${unit}` : undefined}
-                    />
-                    <Tooltip
-                      cursor={chartCursor}
-                      content={({ active, payload }) => {
-                        if (!active || !payload?.length) return null;
-                        const point = payload[0].payload as ChartPoint;
-                        const value = point.value ?? 0;
-                        return (
-                          <div className={tooltipClass}>
-                            <p className="mb-1 font-mono text-[11px] text-muted">{point.date}</p>
-                            <p className={mode === "steps" ? "text-lime-text" : "text-lilac-text"}>
-                              {mode === "steps" ? t("Pași", "Steps") : t("Greutate", "Weight")}: {value.toLocaleString(locale)}{mode === "weight" ? ` ${unit}` : ""}
-                            </p>
-                            {mode === "steps" && (
-                              <>
-                                <p className="font-mono text-[11.5px] text-muted">{t("Obiectiv", "Goal")}: {stepsGoal.toLocaleString(locale)}</p>
-                                <p className={value >= stepsGoal ? "text-lime-text" : "text-gold-text"}>
-                                  {value >= stepsGoal ? t("Obiectiv atins", "Goal reached") : `${(stepsGoal - value).toLocaleString(locale)} ${t("pași rămași", "steps remaining")}`}
-                                </p>
-                              </>
-                            )}
-                          </div>
-                        );
-                      }}
-                    />
-                    <Legend wrapperStyle={{ paddingTop: 22, fontSize: 12 }} iconType="circle" />
-                    {mode === "steps" && <Line type="monotone" dataKey="target" name={t("Obiectiv zilnic", "Daily goal")} stroke="var(--chart-axis)" strokeWidth={1.75} strokeDasharray="6 6" strokeLinecap="round" dot={false} activeDot={false} />}
-                    <Area
-                      type="monotone"
-                      dataKey="value"
-                      name={mode === "steps" ? t("Pași efectuați", "Steps recorded") : t(`Greutate (${unit})`, `Weight (${unit})`)}
-                      stroke={mode === "steps" ? "var(--lime-text)" : "var(--lilac-text)"}
-                      strokeWidth={2.5}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      fill="url(#stats-measurement-fill)"
-                      dot={makeDot(mode === "steps" ? "var(--lime-text)" : "var(--lilac-text)", chartData.length <= showDotsThreshold)}
-                      activeDot={makeActiveDot(mode === "steps" ? "var(--lime-text)" : "var(--lilac-text)")}
-                      animationDuration={450}
-                    />
-                  </ComposedChart>
-                ) : (
-                  <ComposedChart data={chartData} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="stats-strength-fill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--lime-text)" stopOpacity={0.26} />
-                        <stop offset="100%" stopColor="var(--lime-text)" stopOpacity={0.01} />
-                      </linearGradient>
-                      <linearGradient id="stats-cardio-fill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="var(--coral-text)" stopOpacity={0.26} />
-                        <stop offset="100%" stopColor="var(--coral-text)" stopOpacity={0.01} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="4 4" vertical={false} />
-                    <XAxis dataKey="date" fontSize={10.5} tickLine={false} axisLine={false} tick={axisTickStyle} dy={10} />
-                    <YAxis yAxisId="primary" width={54} fontSize={10} tickLine={false} axisLine={false} tick={axisTickStyle} domain={[0, "auto"]} unit={mode === "strength" ? ` ${unit}` : " min"} />
-                    {mode === "strength" && (
+            ) : chartData.length === 0 || (error && error !== "export-failed") ? (
+              <div className="flex h-72 flex-col items-center justify-center gap-3 text-center lg:h-96">
+                <p className="type-body-s text-text-3">
+                  {t("Nu există înregistrări în această perioadă.", "No entries in this period.")}
+                </p>
+                {(measurementMode || checkinMode) && (
+                  <TextLink href="/">{t("Adaugă o înregistrare", "Add an entry")}</TextLink>
+                )}
+              </div>
+            ) : (
+              <div className="h-72 w-full min-w-0 lg:h-96">
+                <ResponsiveContainer width="100%" height="100%">
+                  {checkinMode ? (
+                    <ComposedChart data={chartData} margin={{ top: 12, right: 12, left: -12, bottom: 4 }}>
+                      <CartesianGrid {...chartTheme.grid} />
+                      <XAxis dataKey="date" {...chartTheme.axis} />
                       <YAxis
-                        yAxisId="reps"
-                        orientation="right"
-                        width={32}
-                        fontSize={10}
-                        tickLine={false}
+                        yAxisId="score"
+                        {...chartTheme.axis}
                         axisLine={false}
+                        domain={[1, 10]}
+                        ticks={[1, 3, 5, 7, 10]}
                         allowDecimals={false}
-                        tick={{ fill: "var(--ice-text)", fontFamily: "var(--font-jetbrains-mono), monospace" }}
-                        domain={[0, "auto"]}
                       />
-                    )}
-                    <Tooltip cursor={chartCursor} contentStyle={tooltipStyle} labelStyle={{ color: "var(--muted)", fontSize: 11, fontFamily: "var(--font-jetbrains-mono), monospace" }} itemStyle={{ fontWeight: 600 }} />
-                    <Legend wrapperStyle={{ paddingTop: 20, fontSize: 12 }} iconType="circle" />
-                    {mode === "strength" ? (
-                      <>
-                        <Area
-                          yAxisId="primary"
-                          type="monotone"
-                          dataKey="weight"
-                          name={t(`Greutate ridicată (${unit})`, `Lifted weight (${unit})`)}
-                          stroke="var(--lime-text)"
-                          strokeWidth={2.5}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          fill="url(#stats-strength-fill)"
-                          dot={makeDot("var(--lime-text)", chartData.length <= showDotsThreshold)}
-                          activeDot={makeActiveDot("var(--lime-text)")}
-                          animationDuration={450}
+                      {activeFactors.has("waterLiters") && (
+                        <YAxis
+                          yAxisId="water"
+                          orientation="right"
+                          {...chartTheme.axis}
+                          axisLine={false}
+                          domain={[0, (max: number) => Math.max(4, Math.ceil(max + 0.5))]}
+                          unit=" L"
                         />
+                      )}
+                      <Tooltip
+                        cursor={chartTheme.tooltip.cursor}
+                        contentStyle={chartTheme.tooltip.contentStyle}
+                        labelStyle={chartTheme.tooltip.labelStyle}
+                        itemStyle={chartTheme.tooltip.itemStyle}
+                      />
+                      {READINESS_FACTORS.filter((f) => activeFactors.has(f.key)).map((f) => (
                         <Line
-                          yAxisId="reps"
+                          key={f.key}
+                          yAxisId={f.axis}
                           type="monotone"
-                          dataKey="reps"
-                          name={t("Repetări", "Reps")}
-                          stroke="var(--ice-text)"
-                          strokeWidth={2.25}
-                          strokeDasharray="5 4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          dot={makeDot("var(--ice-text)", chartData.length <= showDotsThreshold)}
-                          activeDot={makeActiveDot("var(--ice-text)")}
-                          animationDuration={450}
+                          dataKey={f.key}
+                          name={t(f.labelRo, f.labelEn)}
+                          stroke={f.stroke}
+                          strokeWidth={chartTheme.series.strokeWidth}
+                          dot={false}
+                          activeDot={{ ...chartTheme.series.activeDot, fill: f.stroke }}
+                          connectNulls
+                          isAnimationActive={false}
                         />
-                        {hasBodyWeights && (
-                          <Scatter
-                            yAxisId="primary"
-                            dataKey="bodyWeight"
-                            name={t(`Greutate corporală (${unit})`, `Body weight (${unit})`)}
-                            fill="var(--lilac-text)"
-                          />
-                        )}
-                      </>
-                    ) : (
+                      ))}
+                    </ComposedChart>
+                  ) : fetchMode === "steps" ? (
+                    <ComposedChart data={chartData} margin={{ top: 12, right: 12, left: -8, bottom: 4 }}>
+                      <CartesianGrid {...chartTheme.grid} />
+                      <XAxis dataKey="date" {...chartTheme.axis} />
+                      <YAxis
+                        {...chartTheme.axis}
+                        axisLine={false}
+                        domain={[0, (max: number) => Math.max(max, stepsGoal) + 1500]}
+                      />
+                      <Tooltip
+                        cursor={chartTheme.tooltip.cursor}
+                        contentStyle={chartTheme.tooltip.contentStyle}
+                        labelStyle={chartTheme.tooltip.labelStyle}
+                        itemStyle={chartTheme.tooltip.itemStyle}
+                      />
+                      <ReferenceLine
+                        y={stepsGoal}
+                        stroke={chartTheme.colors.text3}
+                        strokeDasharray="4 4"
+                        strokeWidth={1}
+                      />
+                      <Bar
+                        dataKey="value"
+                        name={t("Pași", "Steps")}
+                        fill={chartTheme.colors.ice}
+                        radius={[2, 2, 0, 0]}
+                        isAnimationActive={false}
+                      />
+                    </ComposedChart>
+                  ) : fetchMode === "weight" ? (
+                    <ComposedChart data={chartData} margin={{ top: 12, right: 12, left: -8, bottom: 4 }}>
+                      <CartesianGrid {...chartTheme.grid} />
+                      <XAxis dataKey="date" {...chartTheme.axis} />
+                      <YAxis
+                        {...chartTheme.axis}
+                        axisLine={false}
+                        domain={[(min: number) => Math.max(0, Math.floor(min - 1)), (max: number) => Math.ceil(max + 1)]}
+                        unit={` ${unit}`}
+                      />
+                      <Tooltip
+                        cursor={chartTheme.tooltip.cursor}
+                        contentStyle={chartTheme.tooltip.contentStyle}
+                        labelStyle={chartTheme.tooltip.labelStyle}
+                        itemStyle={chartTheme.tooltip.itemStyle}
+                      />
+                      <Scatter
+                        dataKey="value"
+                        name={t(`Cântărire (${unit})`, `Raw (${unit})`)}
+                        fill={chartTheme.colors.text}
+                        fillOpacity={0.4}
+                        isAnimationActive={false}
+                      />
+                      <Line
+                        type="monotone"
+                        dataKey="avg7"
+                        name={t("Medie 7 zile", "7-day avg")}
+                        stroke={chartTheme.colors.text}
+                        strokeWidth={chartTheme.series.strokeWidth}
+                        dot={false}
+                        activeDot={{ ...chartTheme.series.activeDot, fill: chartTheme.colors.text }}
+                        isAnimationActive={false}
+                      />
+                    </ComposedChart>
+                  ) : fetchMode === "cardio" ? (
+                    <ComposedChart data={chartData} margin={{ top: 12, right: 12, left: -8, bottom: 4 }}>
+                      <CartesianGrid {...chartTheme.grid} />
+                      <XAxis dataKey="date" {...chartTheme.axis} />
+                      <YAxis {...chartTheme.axis} axisLine={false} unit=" min" />
+                      <Tooltip
+                        cursor={chartTheme.tooltip.cursor}
+                        contentStyle={chartTheme.tooltip.contentStyle}
+                        labelStyle={chartTheme.tooltip.labelStyle}
+                        itemStyle={chartTheme.tooltip.itemStyle}
+                      />
                       <Area
-                        yAxisId="primary"
                         type="monotone"
                         dataKey="duration"
                         name={t("Durată (min)", "Duration (min)")}
-                        stroke="var(--coral-text)"
-                        strokeWidth={2.5}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        fill="url(#stats-cardio-fill)"
-                        dot={makeDot("var(--coral-text)", chartData.length <= showDotsThreshold)}
-                        activeDot={makeActiveDot("var(--coral-text)")}
-                        animationDuration={450}
+                        stroke={chartTheme.colors.ice}
+                        strokeWidth={chartTheme.series.strokeWidth}
+                        fill={chartTheme.colors.ice}
+                        fillOpacity={chartTheme.series.areaFillOpacity}
+                        dot={false}
+                        activeDot={{ ...chartTheme.series.activeDot, fill: chartTheme.colors.ice }}
+                        isAnimationActive={false}
                       />
-                    )}
-                  </ComposedChart>
-                )}
-              </ResponsiveContainer>
-            </div>
-          )}
+                    </ComposedChart>
+                  ) : (
+                    /* Strength: coral weight + PR lime diamonds + 40% coral reps squares + 1px text-3 bodyweight line */
+                    <ComposedChart data={chartData} margin={{ top: 12, right: 8, left: -4, bottom: 4 }}>
+                      <CartesianGrid {...chartTheme.grid} />
+                      <XAxis dataKey="date" {...chartTheme.axis} />
+                      <YAxis
+                        yAxisId="primary"
+                        width={52}
+                        {...chartTheme.axis}
+                        axisLine={false}
+                        domain={[0, "auto"]}
+                        unit={` ${unit}`}
+                      />
+                      <YAxis
+                        yAxisId="reps"
+                        orientation="right"
+                        width={30}
+                        {...chartTheme.axis}
+                        axisLine={false}
+                        allowDecimals={false}
+                        domain={[0, "auto"]}
+                      />
+                      <Tooltip
+                        cursor={chartTheme.tooltip.cursor}
+                        contentStyle={chartTheme.tooltip.contentStyle}
+                        labelStyle={chartTheme.tooltip.labelStyle}
+                        itemStyle={chartTheme.tooltip.itemStyle}
+                      />
+                      <Area
+                        yAxisId="primary"
+                        type="monotone"
+                        dataKey="weight"
+                        name={t(`Greutate (${unit})`, `Weight (${unit})`)}
+                        stroke={chartTheme.colors.coral}
+                        strokeWidth={chartTheme.series.strokeWidth}
+                        fill={chartTheme.colors.coral}
+                        fillOpacity={chartTheme.series.areaFillOpacity}
+                        dot={<PrDiamondDot />}
+                        activeDot={{ ...chartTheme.series.activeDot, fill: chartTheme.colors.coral }}
+                        isAnimationActive={false}
+                      />
+                      <Line
+                        yAxisId="reps"
+                        type="monotone"
+                        dataKey="reps"
+                        name={t("Repetări", "Reps")}
+                        stroke="transparent"
+                        dot={<RepsSquareDot />}
+                        activeDot={{ ...chartTheme.series.activeDot, fill: chartTheme.colors.coral }}
+                        isAnimationActive={false}
+                      />
+                      {hasBodyWeights && (
+                        <Line
+                          yAxisId="primary"
+                          type="monotone"
+                          dataKey="bodyWeight"
+                          name={t(`Greutate corporală (${unit})`, `Body weight (${unit})`)}
+                          stroke={chartTheme.colors.text3}
+                          strokeWidth={1}
+                          dot={false}
+                          connectNulls
+                          isAnimationActive={false}
+                        />
+                      )}
+                    </ComposedChart>
+                  )}
+                </ResponsiveContainer>
+              </div>
+            )}
+          </Card>
 
-          {mode === "strength" && (
-            <div className="flex flex-col gap-1 border-t border-card-border pt-3 text-[11.5px] text-muted">
-              <p>{t(`Maxime pe sesiune din seturile de lucru: greutate (${unit}, stânga) și repetări (albastru, dreapta).`, `Session working-set maxima: weight (${unit}, left) and reps (blue, right).`)}</p>
-              {hasBodyWeights && (
-                <p>{t("Punctele mov arată greutatea corporală înregistrată în ziua antrenamentului.", "Purple dots show body weight recorded on the workout date.")}</p>
+          {fetchMode === "strength" && bodyWeightError && !isLoading && (
+            <Message
+              tone="gold"
+              action={
+                <Button variant="ghost" size="sm" onClick={() => setRetry((n) => n + 1)}>
+                  {t("Reîncearcă", "Retry")}
+                </Button>
+              }
+            >
+              {t(
+                "Greutatea corporală nu a putut fi încărcată. Datele de forță sunt afișate în continuare.",
+                "Body weight could not be loaded. Strength data is still shown.",
               )}
-            </div>
-          )}
-          {mode === "strength" && bodyWeightError && !isLoading && (
-            <div role="alert" className="text-xs font-semibold text-red-text">
-              <p>{t("Greutatea corporală nu a putut fi încărcată. Datele de forță sunt afișate în continuare.", "Body weight could not be loaded. Strength data is still shown.")} ({bodyWeightError})</p>
-              <button type="button" onClick={() => setRetry((value) => value + 1)} className="mt-1 underline">{t("Reîncearcă", "Retry")}</button>
-            </div>
+            </Message>
           )}
         </Card>
-      </div>
+      )}
 
-      {mode === "strength" && !isLoading && (
-        <BodyHeatmapCard sets={heatmapSets} today={localDate()} maxWindowDays={timeRange} />
+      {/* Strength tab also displays Body Heatmap right below for convenience */}
+      {tab === "strength" && !isLoading && (
+        <BodyHeatmapCard sets={heatmapSets} today={localDate()} maxWindowDays={Math.max(30, timeRange)} />
       )}
 
       {wrappedOpen && wrappedSummary && (

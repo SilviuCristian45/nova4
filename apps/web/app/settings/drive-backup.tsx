@@ -191,7 +191,7 @@ export function DriveBackupSection({ initial, connectResult }: { initial: DriveS
               ]}
             />
           </Field>
-          <p className="text-[13px] text-soft">
+          <p className="text-[13px] text-text-2">
             {drive.lastBackupAt
               ? t("Ultimul backup: ", "Last backup: ") + new Date(drive.lastBackupAt).toLocaleString(locale)
               : t("Niciun backup făcut încă.", "No backup yet.")}
@@ -204,9 +204,9 @@ export function DriveBackupSection({ initial, connectResult }: { initial: DriveS
             {t("Backup-urile din Drive", "Backups in Drive")}
           </Button>
           {files?.map((file) => (
-            <div key={file.id} className="flex flex-col gap-2 rounded-md bg-inner p-3.5">
+            <div key={file.id} className="flex flex-col gap-2 rounded-md bg-well p-3.5">
               <p className="break-all text-sm font-semibold">{file.name}</p>
-              <p className="text-xs text-muted">{new Date(file.createdTime).toLocaleString(locale)}</p>
+              <p className="text-xs text-text-3">{new Date(file.createdTime).toLocaleString(locale)}</p>
               <div className="flex gap-2">
                 <Button
                   variant="secondary"

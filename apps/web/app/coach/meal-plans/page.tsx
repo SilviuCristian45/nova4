@@ -10,7 +10,7 @@ import {
   type MealPlanGoal,
   type MealPlanStatus,
 } from "@/lib/coach/meal-plans";
-import { Badge, Card, Columns, Empty, Screen, buttonClass } from "@/app/components/ui";
+import { Badge, Card, Empty, Message, Screen, buttonClass } from "@/app/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -31,10 +31,10 @@ interface ApiCoachMealPlanListItem {
   days?: { id: string; meals?: { id: string }[] }[];
 }
 
-const statusTone: Record<MealPlanStatus, "lime" | "gold" | undefined> = {
-  active: "lime",
+const statusTone: Record<MealPlanStatus, "accent" | "gold" | "neutral"> = {
+  active: "accent",
   draft: "gold",
-  archived: undefined,
+  archived: "neutral",
 };
 
 export default async function CoachMealPlansPage({
@@ -75,7 +75,7 @@ export default async function CoachMealPlansPage({
   const filterOptions: { key: string; label: string }[] = [
     { key: "all", label: t("Toate", "All") },
     { key: "templates", label: t("Șabloane", "Templates") },
-    { key: "assigned", label: t("Asignate clienților", "Assigned to clients") },
+    { key: "assigned", label: t("Asignate", "Assigned") },
     { key: "active", label: mealPlanStatusLabel("active", t) },
     { key: "draft", label: mealPlanStatusLabel("draft", t) },
     { key: "archived", label: mealPlanStatusLabel("archived", t) },
@@ -83,129 +83,142 @@ export default async function CoachMealPlansPage({
 
   return (
     <Screen
+      width="wide"
       back="/coach"
+      eyebrow={`${plans.length} ${t("PLANURI", "PLANS")}`}
       title={<Text ro="Planuri alimentare" en="Meal plans" />}
-      right={
-        <Link href="/coach/meal-plans/new" className={buttonClass({ small: true })}>
-          <Plus className="size-4" />
-          <Text ro="Plan nou" en="New plan" />
+      actions={
+        <Link href="/coach/meal-plans/new" className={buttonClass({ variant: "primary", size: "md" })}>
+          <Plus className="size-4.5" strokeWidth={2} />
+          <span><Text ro="Plan nou" en="New plan" /></span>
         </Link>
       }
     >
-      <div className="flex flex-wrap gap-2">
+      <nav
+        aria-label={t("Filtrează planuri", "Filter meal plans")}
+        className="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-md border border-line bg-well p-1"
+      >
         {filterOptions.map((item) => {
           const active = filter === item.key;
           return (
             <Link
               key={item.key}
               href={filterHref(item.key)}
-              className={`inline-flex min-h-10 items-center rounded-full px-4 text-sm font-semibold transition-colors ${
-                active ? "bg-lime text-on-solid" : "bg-card text-muted"
+              aria-current={active ? "page" : undefined}
+              className={`type-body-s inline-flex min-h-8 items-center rounded-seg px-3 font-medium transition-[background-color,color] dur-fast ${
+                active
+                  ? "border border-line-strong bg-segment-indicator text-text shadow-plate"
+                  : "text-text-2 hover:text-text"
               }`}
             >
               {item.label}
             </Link>
           );
         })}
-      </div>
+      </nav>
 
       {loadError ? (
-        <Card tone="red">
-          <p className="text-sm font-semibold">{loadError}</p>
-        </Card>
+        <Message tone="red">{loadError}</Message>
       ) : plans.length === 0 ? (
-        <Empty icon={Utensils}>
+        <Empty icon={Utensils} title={<Text ro="Niciun plan alimentar" en="No meal plans" />}>
           <Text
             ro="Nu ai încă planuri alimentare în această categorie."
             en="You have no meal plans in this category yet."
           />
         </Empty>
       ) : (
-        <Columns>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {plans.map((plan) => {
             const days = plan.days ?? [];
             const mealCount = days.reduce((sum, d) => sum + (d.meals?.length ?? 0), 0);
             const clientLabel = plan.assignedClientId
-              ? (plan.clientName?.trim() || `${t("Client", "Client")} #${plan.assignedClientId.slice(0, 6)}`)
+              ? plan.clientName?.trim() || `${t("Client", "Client")} #${plan.assignedClientId.slice(0, 6)}`
               : null;
 
             return (
-              <Card key={plan.id}>
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <h2 className="text-[20px] font-semibold tracking-[-0.4px]">{plan.title}</h2>
-                    {plan.description && (
-                      <p className="line-clamp-2 text-[13px] text-soft">{plan.description}</p>
+              <Card
+                key={plan.id}
+                variant="plate"
+                pad="md"
+                header={{
+                  title: plan.title,
+                  action: (
+                    <Badge tone={statusTone[plan.status]}>
+                      {mealPlanStatusLabel(plan.status, t)}
+                    </Badge>
+                  ),
+                }}
+                footer={
+                  <div className="flex flex-wrap gap-2">
+                    <Link
+                      href={`/coach/meal-plans/${plan.id}`}
+                      className={buttonClass({ variant: "secondary", size: "sm" })}
+                    >
+                      <Text ro="Editează & PDF" en="Edit & PDF" />
+                    </Link>
+                    {plan.assignedClientId && (
+                      <Link
+                        href={`/coach/clients/${plan.assignedClientId}?tab=nutrition`}
+                        className={buttonClass({ variant: "ghost", size: "sm" })}
+                      >
+                        <Text ro="Fișa client" en="Client profile" />
+                      </Link>
                     )}
                   </div>
-                  <Badge tone={statusTone[plan.status]}>
-                    {mealPlanStatusLabel(plan.status, t)}
-                  </Badge>
-                </div>
+                }
+              >
+                {plan.description && (
+                  <p className="type-body-s line-clamp-2 text-text-2">{plan.description}</p>
+                )}
 
                 <div className="flex flex-wrap gap-1.5">
                   <Badge tone="ice">{mealPlanGoalLabel(plan.goal, t)}</Badge>
-                  <Badge>
-                    {days.length} {t(days.length === 1 ? "zi" : "zile", days.length === 1 ? "day" : "days")}
+                  <Badge tone="outline">
+                    {days.length} {t(days.length === 1 ? "ZI" : "ZILE", days.length === 1 ? "DAY" : "DAYS")}
                   </Badge>
-                  <Badge>
-                    {mealCount} {t(mealCount === 1 ? "masă" : "mese", mealCount === 1 ? "meal" : "meals")}
+                  <Badge tone="outline">
+                    {mealCount} {t(mealCount === 1 ? "MASĂ" : "MESE", mealCount === 1 ? "MEAL" : "MEALS")}
                   </Badge>
                   {clientLabel ? (
-                    <Badge tone="lilac" className="gap-1">
-                      <User className="size-3" />
+                    <Badge tone="lilac">
+                      <User className="size-3" strokeWidth={1.75} />
                       {clientLabel}
                     </Badge>
                   ) : (
                     <Badge tone="gold">
-                      <Text ro="Șablon" en="Template" />
+                      <Text ro="ȘABLON" en="TEMPLATE" />
                     </Badge>
                   )}
                   {plan.shareToken && (
-                    <Badge tone="lime" className="gap-1">
-                      <Globe className="size-3" />
-                      <Text ro="Link public" en="Public link" />
+                    <Badge tone="accent">
+                      <Globe className="size-3" strokeWidth={1.75} />
+                      <Text ro="LINK PUBLIC" en="PUBLIC LINK" />
                     </Badge>
                   )}
                 </div>
 
                 {(plan.targetKcal !== null || plan.targetProteinG !== null) && (
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-inner px-3 py-2 text-xs font-semibold tabular-nums">
-                    {plan.targetKcal !== null && (
-                      <span className="text-foreground">{plan.targetKcal} kcal</span>
-                    )}
-                    {plan.targetProteinG !== null && (
-                      <span className="text-ice-text">P {plan.targetProteinG}g</span>
-                    )}
-                    {plan.targetCarbsG !== null && (
-                      <span className="text-gold-text">C {plan.targetCarbsG}g</span>
-                    )}
-                    {plan.targetFatG !== null && (
-                      <span className="text-coral-text">{t("G", "F")} {plan.targetFatG}g</span>
-                    )}
-                  </div>
+                  <Card variant="well" pad="sm">
+                    <div className="type-micro flex flex-wrap items-center gap-x-3 gap-y-1">
+                      {plan.targetKcal !== null && (
+                        <span className="text-text">{plan.targetKcal} KCAL</span>
+                      )}
+                      {plan.targetProteinG !== null && (
+                        <span className="text-coral">P {plan.targetProteinG}G</span>
+                      )}
+                      {plan.targetCarbsG !== null && (
+                        <span className="text-ice">C {plan.targetCarbsG}G</span>
+                      )}
+                      {plan.targetFatG !== null && (
+                        <span className="text-lilac">{t("G", "F")} {plan.targetFatG}G</span>
+                      )}
+                    </div>
+                  </Card>
                 )}
-
-                <div className="flex flex-wrap gap-2">
-                  <Link
-                    href={`/coach/meal-plans/${plan.id}`}
-                    className={buttonClass({ variant: "primary", small: true })}
-                  >
-                    <Text ro="Editează & Export PDF" en="Edit & Export PDF" />
-                  </Link>
-                  {plan.assignedClientId && (
-                    <Link
-                      href={`/coach/clients/${plan.assignedClientId}?tab=nutrition`}
-                      className={buttonClass({ variant: "secondary", small: true })}
-                    >
-                      <Text ro="Fișa client" en="Client profile" />
-                    </Link>
-                  )}
-                </div>
               </Card>
             );
           })}
-        </Columns>
+        </div>
       )}
     </Screen>
   );

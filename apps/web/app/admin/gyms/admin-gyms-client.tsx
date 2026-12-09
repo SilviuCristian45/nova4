@@ -121,19 +121,19 @@ export function AdminGymsClient({ initialGyms }: { initialGyms: ApiAdminGym[] })
     >
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card>
-          <span className="text-xs font-medium text-muted">
+          <span className="text-xs font-medium text-text-3">
             <Text ro="Săli înregistrate" en="Registered gyms" />
           </span>
           <BigNumber value={gyms.length} />
         </Card>
         <Card>
-          <span className="text-xs font-medium text-muted">
+          <span className="text-xs font-medium text-text-3">
             <Text ro="Total membri" en="Total members" />
           </span>
           <BigNumber value={totalMembers} />
         </Card>
         <Card>
-          <span className="text-xs font-medium text-muted">
+          <span className="text-xs font-medium text-text-3">
             <Text ro="Abonamente active" en="Active subscriptions" />
           </span>
           <BigNumber value={totalActiveSubs} />
@@ -237,36 +237,36 @@ export function AdminGymsClient({ initialGyms }: { initialGyms: ApiAdminGym[] })
                         {gym.isActive ? t("Activă", "Active") : t("Inactivă", "Inactive")}
                       </Badge>
                     </div>
-                    <p className="text-xs text-muted">
+                    <p className="text-xs text-text-3">
                       /{gym.slug} · {gym.timezone} · {gym.currency}
                     </p>
-                    {gym.address && <p className="mt-1 text-sm text-soft">{gym.address}</p>}
+                    {gym.address && <p className="mt-1 text-sm text-text-2">{gym.address}</p>}
                   </div>
                 </div>
 
                 <Inner className="grid grid-cols-3 gap-2 text-center">
                   <div>
                     <div className="text-lg font-bold tabular-nums">{gym.membersCount}</div>
-                    <div className="text-xs text-muted">
+                    <div className="text-xs text-text-3">
                       <Text ro="Membri" en="Members" />
                     </div>
                   </div>
                   <div>
                     <div className="text-lg font-bold tabular-nums">{gym.activeSubscriptionsCount}</div>
-                    <div className="text-xs text-muted">
+                    <div className="text-xs text-text-3">
                       <Text ro="Abonamente" en="Active subs" />
                     </div>
                   </div>
                   <div>
                     <div className="text-lg font-bold tabular-nums">{gym.staffCount}</div>
-                    <div className="text-xs text-muted">
+                    <div className="text-xs text-text-3">
                       <Text ro="Staff" en="Staff" />
                     </div>
                   </div>
                 </Inner>
 
                 {gym.ownerEmails.length > 0 && (
-                  <p className="flex items-center gap-1.5 text-xs text-muted">
+                  <p className="flex items-center gap-1.5 text-xs text-text-3">
                     <Users className="size-3.5" />
                     {t("Proprietari", "Owners")}: {gym.ownerEmails.join(", ")}
                   </p>

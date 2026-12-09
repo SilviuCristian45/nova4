@@ -114,7 +114,7 @@ export default function StepsInput({ initialSteps, date, goal }: StepsInputProps
                 setEditingGoal(true);
               }}
               title={t("Editează obiectivul zilnic", "Edit daily step goal")}
-              className="group inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 font-mono text-[12px] font-medium text-muted tabular-nums transition-colors hover:bg-inner hover:text-foreground"
+              className="group inline-flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 font-mono text-[12px] font-medium text-text-3 tabular-nums transition-colors hover:bg-well hover:text-text"
             >
               <span>/ {activeGoal.toLocaleString(locale)}</span>
               <Pencil className="size-3 opacity-60 transition-opacity group-hover:opacity-100" />
@@ -132,14 +132,14 @@ export default function StepsInput({ initialSteps, date, goal }: StepsInputProps
                   if (e.key === "Enter") void handleGoalSave();
                   if (e.key === "Escape") setEditingGoal(false);
                 }}
-                className="h-7 w-20 rounded-sm border border-lime bg-inner px-2 font-mono text-xs font-semibold tabular-nums outline-none"
+                className="h-7 w-20 rounded-sm border border-accent bg-well px-2 font-mono text-xs font-semibold tabular-nums outline-none"
               />
               <button
                 type="button"
                 disabled={savingGoal}
                 onClick={() => void handleGoalSave()}
                 aria-label={t("Salvează obiectivul", "Save goal")}
-                className="inline-flex size-7 items-center justify-center rounded-sm bg-lime text-on-solid transition-colors hover:bg-lime-hover disabled:opacity-50"
+                className="inline-flex size-7 items-center justify-center rounded-sm bg-accent text-accent-ink transition-colors hover:bg-accent-hover disabled:opacity-50"
               >
                 {savingGoal ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
               </button>
@@ -148,7 +148,7 @@ export default function StepsInput({ initialSteps, date, goal }: StepsInputProps
                 disabled={savingGoal}
                 onClick={() => setEditingGoal(false)}
                 aria-label={t("Anulează", "Cancel")}
-                className="inline-flex size-7 items-center justify-center rounded-sm bg-control text-soft transition-colors hover:text-foreground"
+                className="inline-flex size-7 items-center justify-center rounded-sm bg-control text-text-2 transition-colors hover:text-text"
               >
                 <X className="size-3.5" />
               </button>
@@ -158,17 +158,17 @@ export default function StepsInput({ initialSteps, date, goal }: StepsInputProps
 
         <div className="flex flex-col gap-1.5">
           <ProgressBar value={pct} tone={achieved ? "lime" : "gold"} />
-          <div className="flex items-center justify-between font-mono text-[11px] text-muted tabular-nums">
+          <div className="flex items-center justify-between font-mono text-[11px] text-text-3 tabular-nums">
             <span>{achieved ? t("Obiectiv atins", "Goal reached") : t("Atinge cifra pentru editare", "Tap value to log")}</span>
-            <span className={achieved ? "font-semibold text-lime-text" : ""}>{pct}%</span>
+            <span className={achieved ? "font-semibold text-accent-text" : ""}>{pct}%</span>
           </div>
         </div>
       </div>
 
       {(hasChanged || message) && (
-        <div className="flex min-h-9 items-center justify-between gap-2 border-t border-card-border pt-3">
+        <div className="flex min-h-9 items-center justify-between gap-2 border-t border-line pt-3">
           {message ? (
-            <p role={message.ok ? "status" : "alert"} className={cx("text-[12.5px] font-medium", message.ok ? "text-lime-text" : "text-red-text")}>
+            <p role={message.ok ? "status" : "alert"} className={cx("text-[12.5px] font-medium", message.ok ? "text-accent-text" : "text-red")}>
               {message.text}
             </p>
           ) : (

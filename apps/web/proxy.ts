@@ -3,7 +3,7 @@ import { canAccessCoachRoute, isCoachRoute, parseUserRole } from "@/lib/coach/ty
 import { AUTH_COOKIES, type ApiAuthUser } from "@/lib/api/types";
 import { getInternalApiUrl, getSetCookiesFromResponse, parseSetCookieHeader } from "@/lib/api/cookies";
 
-const PUBLIC_EXACT = new Set(["/offline", "/privacy", "/sw.js", "/manifest.json"]);
+const PUBLIC_EXACT = new Set(["/offline", "/privacy", "/sw.js", "/manifest.json", "/dev/instrument"]);
 
 function buildRequestCookieHeader(request: NextRequest): string {
   return request.cookies

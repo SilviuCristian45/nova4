@@ -127,7 +127,7 @@ export default async function HistoryPage({
         <h1 className="text-[28px] font-bold tracking-[-0.03em]">
           <Text ro="Sesiune expirată" en="Session expired" />
         </h1>
-        <p className="text-muted">
+        <p className="text-text-3">
           <Text
             ro="Trebuie să te loghezi din nou pentru a vedea istoricul."
             en="Please sign in again to view your history."
@@ -243,7 +243,7 @@ export default async function HistoryPage({
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <Eyebrow>{t("Perioadă rapidă", "Quick range")}</Eyebrow>
-              <span className="font-mono text-[11px] font-semibold text-muted tabular-nums lg:hidden">
+              <span className="font-mono text-[11px] font-semibold text-text-3 tabular-nums lg:hidden">
                 {totalInRange} {t(totalInRange === 1 ? "sesiune" : "sesiuni", totalInRange === 1 ? "session" : "sessions")}
               </span>
             </div>
@@ -257,8 +257,8 @@ export default async function HistoryPage({
                     className={cx(
                       "inline-flex h-9 items-center justify-center rounded-sm border px-3 font-mono text-[12px] font-semibold transition-colors",
                       active
-                        ? "border-transparent bg-lime text-on-solid"
-                        : "border-card-border bg-inner text-soft hover:border-card-border-strong hover:text-foreground",
+                        ? "border-transparent bg-accent text-accent-ink"
+                        : "border-line bg-well text-text-2 hover:border-line-strong hover:text-text",
                     )}
                   >
                     {preset.label}
@@ -270,7 +270,7 @@ export default async function HistoryPage({
 
           <div className="flex flex-wrap items-end gap-2">
             <div className="flex min-w-[130px] flex-1 flex-col gap-1 sm:flex-none">
-              <label htmlFor="history-start" className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+              <label htmlFor="history-start" className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-text-3">
                 <Text ro="De la" en="From" />
               </label>
               <input
@@ -278,11 +278,11 @@ export default async function HistoryPage({
                 type="date"
                 name="startDate"
                 defaultValue={startDate}
-                className="h-9 rounded-sm border border-card-border bg-inner px-2.5 font-mono text-[12px] text-foreground outline-none transition-colors hover:border-card-border-strong focus:border-lime"
+                className="h-9 rounded-sm border border-line bg-well px-2.5 font-mono text-[12px] text-text outline-none transition-colors hover:border-line-strong focus:border-accent"
               />
             </div>
             <div className="flex min-w-[130px] flex-1 flex-col gap-1 sm:flex-none">
-              <label htmlFor="history-end" className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+              <label htmlFor="history-end" className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-text-3">
                 <Text ro="Până la" en="To" />
               </label>
               <input
@@ -290,7 +290,7 @@ export default async function HistoryPage({
                 type="date"
                 name="endDate"
                 defaultValue={endDate}
-                className="h-9 rounded-sm border border-card-border bg-inner px-2.5 font-mono text-[12px] text-foreground outline-none transition-colors hover:border-card-border-strong focus:border-lime"
+                className="h-9 rounded-sm border border-line bg-well px-2.5 font-mono text-[12px] text-text outline-none transition-colors hover:border-line-strong focus:border-accent"
               />
             </div>
             <button type="submit" className={buttonClass({ variant: "secondary", small: true })}>
@@ -302,7 +302,7 @@ export default async function HistoryPage({
 
       <div className="hidden items-center justify-between px-0.5 lg:flex">
         <Eyebrow>{t("Sesiuni înregistrate", "Logged sessions")}</Eyebrow>
-        <span className="font-mono text-[11.5px] font-semibold text-muted tabular-nums">
+        <span className="font-mono text-[11.5px] font-semibold text-text-3 tabular-nums">
           {totalInRange} {t(totalInRange === 1 ? "sesiune în interval" : "sesiuni în interval", totalInRange === 1 ? "session in range" : "sessions in range")}
         </span>
       </div>
@@ -345,7 +345,7 @@ export default async function HistoryPage({
                 <div className="flex items-start gap-2.5 px-5 py-4 pr-3">
                   <span
                     aria-hidden="true"
-                    className={cx("mt-1.5 size-2.5 shrink-0 rounded-full", isCardioOnly ? "bg-coral" : "bg-lime")}
+                    className={cx("mt-1.5 size-2.5 shrink-0 rounded-full", isCardioOnly ? "bg-coral" : "bg-accent")}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -366,25 +366,25 @@ export default async function HistoryPage({
                         </Badge>
                       )}
                     </div>
-                    <p className="mt-0.5 font-mono text-[11.5px] text-muted">{date}</p>
-                    <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-soft tabular-nums">
+                    <p className="mt-0.5 font-mono text-[11.5px] text-text-3">{date}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-text-2 tabular-nums">
                       {hasSets && (
                         <>
-                          <span className="rounded-sm border border-card-border bg-inner px-2 py-0.5">
+                          <span className="rounded-sm border border-line bg-well px-2 py-0.5">
                             {workout.sets?.length ?? 0} {t("seturi", "sets")}
                           </span>
-                          <span className="rounded-sm border border-card-border bg-inner px-2 py-0.5">
+                          <span className="rounded-sm border border-line bg-well px-2 py-0.5">
                             {exerciseCount} {t(exerciseCount === 1 ? "exercițiu" : "exerciții", exerciseCount === 1 ? "exercise" : "exercises")}
                           </span>
                           {totalVolumeKg > 0 && (
-                            <span className="rounded-sm border border-card-border bg-inner px-2 py-0.5">
+                            <span className="rounded-sm border border-line bg-well px-2 py-0.5">
                               {format(Math.round(totalVolumeKg))}
                             </span>
                           )}
                         </>
                       )}
                       {hasCardio && (
-                        <span className="rounded-sm bg-coral-soft px-2 py-0.5 font-semibold text-coral-text">
+                        <span className="rounded-sm bg-coral-dim px-2 py-0.5 font-semibold text-coral">
                           {totalCardioMin} min cardio
                         </span>
                       )}
@@ -408,17 +408,17 @@ export default async function HistoryPage({
                   const ordinals = displayOrdinals(sets.map((x) => ({ exercise: x.exercise, order: x.setNumber })));
                   return (
                     <details key={exercise} className="group border-t border-line">
-                      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-5 py-3 transition-colors hover:bg-inner/45 [&::-webkit-details-marker]:hidden">
+                      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-5 py-3 transition-colors hover:bg-well/45 [&::-webkit-details-marker]:hidden">
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[14px] font-semibold text-foreground">
+                          <p className="truncate text-[14px] font-semibold text-text">
                             <ExerciseName id={exercise} />
                           </p>
-                          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[11px] text-muted tabular-nums">
+                          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[11px] text-text-3 tabular-nums">
                             <span>
                               {sets.length} {t(sets.length === 1 ? "set" : "seturi", sets.length === 1 ? "set" : "sets")}
                             </span>
                             {best && (
-                              <span className="text-soft">
+                              <span className="text-text-2">
                                 · {t("top", "best")}{" "}
                                 {Number(best.weight) > 0 ? `${format(Number(best.weight))} × ` : ""}
                                 {best.reps}
@@ -428,17 +428,17 @@ export default async function HistoryPage({
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
                           <ExerciseGifButton exercise={exercise} compact />
-                          <ChevronDown className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
+                          <ChevronDown className="size-4 shrink-0 text-text-3 transition-transform group-open:rotate-180" />
                         </div>
                       </summary>
-                      <div className="mx-4 mb-3.5 flex flex-col overflow-hidden rounded-md border border-card-border bg-inner">
+                      <div className="mx-4 mb-3.5 flex flex-col overflow-hidden rounded-md border border-line bg-well">
                         {sets.map((set, setIndex) => (
                           <div
                             key={set.id}
                             className="flex flex-col gap-1 border-b border-line px-3 py-2.5 last:border-0"
                           >
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="w-5 font-mono text-[11.5px] font-semibold text-muted tabular-nums">
+                              <span className="w-5 font-mono text-[11.5px] font-semibold text-text-3 tabular-nums">
                                 #{ordinals[setIndex]}
                               </span>
                               <span className="font-mono text-[13.5px] font-bold tabular-nums">
@@ -446,14 +446,14 @@ export default async function HistoryPage({
                                 {set.reps}
                               </span>
                               {set.rir !== null && (
-                                <span className="rounded-sm bg-card px-1.5 py-0.5 font-mono text-[10.5px] text-muted tabular-nums">
+                                <span className="rounded-sm bg-plate px-1.5 py-0.5 font-mono text-[10.5px] text-text-3 tabular-nums">
                                   RIR {set.rir}
                                 </span>
                               )}
                               <SupersetBadge group={set.supersetGroup} order={set.supersetOrder} />
                               <SetTypeBadge type={set.setType} />
                             </div>
-                            {set.notes && <p className="break-words pl-7 text-[12.5px] text-muted">{set.notes}</p>}
+                            {set.notes && <p className="break-words pl-7 text-[12.5px] text-text-3">{set.notes}</p>}
                           </div>
                         ))}
                       </div>
@@ -464,7 +464,7 @@ export default async function HistoryPage({
                 {workout.cardio?.map((session) => (
                   <div
                     key={session.id}
-                    className="flex items-center justify-between gap-3 border-t border-line px-5 py-3.5 transition-colors hover:bg-inner/40"
+                    className="flex items-center justify-between gap-3 border-t border-line px-5 py-3.5 transition-colors hover:bg-well/40"
                   >
                     <div className="flex min-w-0 flex-1 items-center gap-1.5">
                       <span className="min-w-0 break-words text-[14px] font-semibold">
@@ -472,8 +472,8 @@ export default async function HistoryPage({
                       </span>
                       <ExerciseGifButton exercise={session.activity} compact />
                     </div>
-                    <span className="shrink-0 font-mono text-[15px] font-bold text-coral-text tabular-nums">
-                      {session.durationMin} <span className="font-sans text-[12px] font-normal text-muted">min</span>
+                    <span className="shrink-0 font-mono text-[15px] font-bold text-coral tabular-nums">
+                      {session.durationMin} <span className="font-sans text-[12px] font-normal text-text-3">min</span>
                     </span>
                   </div>
                 ))}
@@ -507,7 +507,7 @@ export default async function HistoryPage({
             <ChevronLeft className="size-4" />
             <Text ro="Înapoi" en="Back" />
           </Link>
-          <span className="font-mono text-[12px] font-medium text-muted tabular-nums">
+          <span className="font-mono text-[12px] font-medium text-text-3 tabular-nums">
             {currentPage} / {totalPages}
           </span>
           <Link

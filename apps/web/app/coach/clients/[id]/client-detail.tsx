@@ -26,7 +26,6 @@ import { WorkoutFeedbackThread } from "@/app/components/workout-feedback";
 import type { FeedbackThreadItem } from "@/app/feedback/actions";
 import {
   Badge,
-  BigNumber,
   Button,
   Card,
   CardTitle,
@@ -35,12 +34,13 @@ import {
   Field,
   Input,
   Message,
-  ProgressBar,
+  Readout,
   Segmented,
   Select,
   Textarea,
   buttonClass,
 } from "@/app/components/ui";
+import { MacroInstrument } from "@/app/components/macro-instrument";
 import {
   averageRir,
   type ClientAdherence,
@@ -373,24 +373,24 @@ export function ClientDetail({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {([30, 90, 180] as const).map((days) => (
-            <Link
-              key={days}
-              href={`/coach/clients/${clientId}?range=${days}&tab=${tab}`}
-              className={`inline-flex min-h-9 items-center rounded-full px-3 text-xs font-semibold transition-colors ${
-                rangeDays === days ? "bg-lime text-on-solid" : "bg-card text-muted"
-              }`}
-            >
-              {days}{t("z", "d")}
-            </Link>
-          ))}
-        </div>
+        <Segmented
+          label={t("Interval", "Range")}
+          size="sm"
+          value={String(rangeDays)}
+          onChange={(days) => router.push(`/coach/clients/${clientId}?range=${days}&tab=${tab}`)}
+          options={[
+            { value: "30", label: `30${t("z", "d")}` },
+            { value: "90", label: `90${t("z", "d")}` },
+            { value: "180", label: `180${t("z", "d")}` },
+          ]}
+        />
       </div>
 
-      {/* Clean mobile-first tab bar */}
+      {/* Scrollable Instrument tab bar (Section 4.7) */}
       <Segmented
         label={t("Secțiune client", "Client section")}
+        size="md"
+        scroll
         value={tab}
         onChange={setTab}
         options={[
@@ -403,33 +403,41 @@ export function ClientDetail({
 
       {/* TAB 1: Overview & Progress */}
       {tab === "overview" && (
-        <div className="flex flex-col gap-4 lg:gap-5">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Card>
-              <span className="text-xs font-medium text-muted">
-                {t(`Antrenamente (${rangeDays}z)`, `Workouts (${rangeDays}d)`)}
-              </span>
-              <BigNumber value={workouts.length} />
-            </Card>
-            <Card>
-              <span className="text-xs font-medium text-muted">
-                <Text ro="RIR mediu" en="Avg RIR" />
-              </span>
-              <BigNumber value={periodAvgRir !== null ? periodAvgRir : "–"} />
-            </Card>
-            <Card>
-              <span className="text-xs font-medium text-muted">
-                <Text ro="Recorduri (PR)" en="PRs hit" />
-              </span>
-              <BigNumber value={prCount} />
-            </Card>
-            <Card>
-              <span className="text-xs font-medium text-muted">
-                <Text ro="Greutate recentă" en="Latest weight" />
-              </span>
-              <BigNumber value={latestWeight ? format(latestWeight.weight_kg) : "–"} />
-            </Card>
-          </div>
+        <div className="flex flex-col gap-5">
+          {/* Today-cluster style single L2 well divided by hairlines (Section 4.7) */}
+          <Card variant="well" pad="none">
+            <div className="grid grid-cols-2 divide-y divide-line lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+              <div className="p-4 sm:p-5">
+                <Readout
+                  label={t(`ANTRENAMENTE (${rangeDays}Z)`, `WORKOUTS (${rangeDays}D)`)}
+                  value={workouts.length}
+                  size="l"
+                />
+              </div>
+              <div className="border-l border-line p-4 sm:p-5 lg:border-l-0">
+                <Readout
+                  label={t("RIR MEDIU", "AVG RIR")}
+                  value={periodAvgRir !== null ? periodAvgRir : "—"}
+                  size="l"
+                />
+              </div>
+              <div className="p-4 sm:p-5">
+                <Readout
+                  label={t("RECORDURI (PR)", "PRS HIT")}
+                  value={prCount}
+                  size="l"
+                  tone={prCount > 0 ? "accent" : undefined}
+                />
+              </div>
+              <div className="border-l border-line p-4 sm:p-5 lg:border-l-0">
+                <Readout
+                  label={t("GREUTATE RECENTĂ", "LATEST WEIGHT")}
+                  value={latestWeight ? format(latestWeight.weight_kg) : "—"}
+                  size="l"
+                />
+              </div>
+            </div>
+          </Card>
 
           <ClientCharts workouts={workouts} weights={weights} exercises={exercises} />
 
@@ -458,13 +466,13 @@ export function ClientDetail({
                 <Text ro="Check-in zilnic recent" en="Recent daily check-ins" />
               </CardTitle>
               {dailyCheckins.length === 0 ? (
-                <p className="rounded-md bg-inner px-3.5 py-4 text-sm text-muted">
+                <p className="rounded-md bg-well px-3.5 py-4 text-sm text-text-3">
                   <Text ro="Niciun check-in zilnic recent." en="No recent daily check-ins." />
                 </p>
               ) : (
                 <div className="flex flex-col gap-2">
                   {dailyCheckins.map((c) => (
-                    <div key={c.date} className="flex flex-col gap-1 rounded-md bg-inner px-3 py-2.5 text-sm">
+                    <div key={c.date} className="flex flex-col gap-1 rounded-md bg-well px-3 py-2.5 text-sm">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold">
                           {new Date(`${c.date}T00:00:00`).toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })}
@@ -475,7 +483,7 @@ export function ClientDetail({
                           {c.sleep !== null && <Badge tone="ice">{t("Somn", "Sleep")} {c.sleep}/10</Badge>}
                         </div>
                       </div>
-                      {c.note && <p className="text-xs text-soft">{c.note}</p>}
+                      {c.note && <p className="text-xs text-text-2">{c.note}</p>}
                     </div>
                   ))}
                 </div>
@@ -520,7 +528,7 @@ export function ClientDetail({
                           <h3 className="text-lg font-bold">
                             {isCardio ? "Cardio" : <WorkoutLabel value={w.split} />}
                           </h3>
-                          <p className="text-xs text-muted">
+                          <p className="text-xs text-text-3">
                             {dateLabel}
                             {w.program_workout_title ? ` · ${w.program_workout_title}` : ""}
                           </p>
@@ -539,7 +547,7 @@ export function ClientDetail({
                       {isCardio ? (
                         <div className="flex flex-col gap-1.5">
                           {w.cardio_sessions.map((c) => (
-                            <div key={c.id} className="flex items-center justify-between rounded-md bg-inner px-3 py-2 text-sm">
+                            <div key={c.id} className="flex items-center justify-between rounded-md bg-well px-3 py-2 text-sm">
                               <span className="font-medium"><CardioName id={c.activity} /></span>
                               <Badge tone="coral">{c.duration_min} min</Badge>
                             </div>
@@ -548,16 +556,16 @@ export function ClientDetail({
                       ) : (
                         <div className="flex flex-col gap-2">
                           {[...grouped.entries()].map(([ex, sets]) => (
-                            <div key={ex} className="flex flex-col gap-1 rounded-md bg-inner p-2.5">
+                            <div key={ex} className="flex flex-col gap-1 rounded-md bg-well p-2.5">
                               <span className="text-sm font-semibold"><ExerciseName id={ex} /></span>
                               {sets.map((s, idx) => (
                                 <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                                   <span className="flex items-center gap-1.5 font-medium tabular-nums">
-                                    <span className="text-muted">#{idx + 1}</span>
+                                    <span className="text-text-3">#{idx + 1}</span>
                                     <span>
                                       {Number(s.weight) > 0 ? `${format(Number(s.weight))} × ` : ""}{s.reps}
                                     </span>
-                                    {s.rir !== null && <span className="text-muted">RIR {s.rir}</span>}
+                                    {s.rir !== null && <span className="text-text-3">RIR {s.rir}</span>}
                                   </span>
                                   <span className="flex items-center gap-1">
                                     {s.is_pr && <RecordBadge />}
@@ -588,7 +596,7 @@ export function ClientDetail({
               </Columns>
 
               {totalWorkoutPages > 1 && (
-                <div className="flex items-center justify-between rounded-lg bg-card px-4 py-3">
+                <div className="flex items-center justify-between rounded-lg bg-plate px-4 py-3">
                   <Button
                     variant="secondary"
                     small
@@ -598,7 +606,7 @@ export function ClientDetail({
                   >
                     <Text ro="Anterior" en="Previous" />
                   </Button>
-                  <span className="text-sm font-medium text-muted">
+                  <span className="text-sm font-medium text-text-3">
                     {safeWorkoutPage} / {totalWorkoutPages}
                   </span>
                   <Button
@@ -632,7 +640,7 @@ export function ClientDetail({
                 }
               >
                 <span className="flex items-center gap-2">
-                  <Utensils className="size-5 text-lime-text" />
+                  <Utensils className="size-5 text-accent-text" />
                   <Text ro="Planuri alimentare client" en="Client meal plans" />
                 </span>
               </CardTitle>
@@ -648,7 +656,7 @@ export function ClientDetail({
             {mealPlanError && <Message>{mealPlanError}</Message>}
 
             {clientMealPlans.length === 0 ? (
-              <p className="rounded-md bg-inner px-3.5 py-3 text-sm text-muted">
+              <p className="rounded-md bg-well px-3.5 py-3 text-sm text-text-3">
                 <Text
                   ro="Acest client nu are încă un plan alimentar asignat."
                   en="This client does not have an assigned meal plan yet."
@@ -659,11 +667,11 @@ export function ClientDetail({
                 {clientMealPlans.map((plan) => (
                   <div
                     key={plan.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-inner p-3"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-well p-3"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-semibold text-foreground">{plan.title}</span>
+                        <span className="font-semibold text-text">{plan.title}</span>
                         <Badge tone={plan.status === "active" ? "lime" : plan.status === "draft" ? "gold" : undefined}>
                           {mealPlanStatusLabel(plan.status, t)}
                         </Badge>
@@ -676,7 +684,7 @@ export function ClientDetail({
                         )}
                       </div>
                       {(plan.targetKcal !== null || plan.targetProteinG !== null) && (
-                        <p className="mt-1 text-xs text-muted tabular-nums">
+                        <p className="mt-1 text-xs text-text-3 tabular-nums">
                           {plan.targetKcal !== null ? `${plan.targetKcal} kcal` : ""}
                           {plan.targetProteinG !== null ? ` · P ${plan.targetProteinG}g` : ""}
                           {plan.targetCarbsG !== null ? ` · C ${plan.targetCarbsG}g` : ""}
@@ -696,7 +704,7 @@ export function ClientDetail({
             )}
 
             {mealPlanTemplates.length > 0 && (
-              <div className="flex flex-col gap-2.5 rounded-md bg-inner p-3.5">
+              <div className="flex flex-col gap-2.5 rounded-md bg-well p-3.5">
                 <p className="text-sm font-semibold">
                   <Text ro="Clonează un șablon pentru acest client" en="Clone a template for this client" />
                 </p>
@@ -731,14 +739,14 @@ export function ClientDetail({
         {!shareNutrition ? (
           <Card>
             <div className="flex items-start gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-inner text-muted">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-well text-text-3">
                 <Lock className="size-5" />
               </span>
               <div className="flex flex-col gap-1">
                 <h2 className="text-lg font-semibold">
                   <Text ro="Jurnal alimentar privat" en="Nutrition diary is private" />
                 </h2>
-                <p className="text-sm text-soft">
+                <p className="text-sm text-text-2">
                   <Text
                     ro="Clientul nu a activat partajarea jurnalului alimentar. Acesta poate activa opțiunea oricând din secțiunea Programe & Antrenori (/explore)."
                     en="The client has not enabled nutrition diary sharing. They can turn it on anytime from Programs & Coaches (/explore)."
@@ -759,76 +767,55 @@ export function ClientDetail({
                 }
               >
                 <span className="flex items-center gap-2">
-                  <Utensils className="size-5 text-lime-text" />
+                  <Utensils className="size-5 text-accent-text" />
                   <Text ro="Sumar nutriție" en="Nutrition summary" />
                 </span>
               </CardTitle>
 
               {nutritionSummary.daysLogged === 0 ? (
-                <p className="rounded-md bg-inner px-3.5 py-4 text-sm text-muted">
-                  <Text ro="Clientul nu a înregistrat mese în acest interval." en="No meals logged by the client in this period." />
-                </p>
+                <Card variant="well" pad="md">
+                  <p className="type-body-s text-text-3">
+                    <Text ro="Clientul nu a înregistrat mese în acest interval." en="No meals logged by the client in this period." />
+                  </p>
+                </Card>
               ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="flex flex-col gap-1.5 rounded-md bg-inner p-3">
-                    <div className="flex justify-between text-sm font-semibold">
-                      <span><Text ro="Calorii medii" en="Avg calories" /></span>
-                      <span className="tabular-nums">
-                        {nutritionSummary.avgKcal}{targets ? ` / ${targets.kcal}` : ""} kcal
-                      </span>
-                    </div>
-                    {targets && <ProgressBar value={(nutritionSummary.avgKcal / Math.max(1, targets.kcal)) * 100} tone="lime" />}
-                  </div>
-                  <div className="flex flex-col gap-1.5 rounded-md bg-inner p-3">
-                    <div className="flex justify-between text-sm font-semibold">
-                      <span><Text ro="Proteine medii" en="Avg protein" /></span>
-                      <span className="tabular-nums">
-                        {nutritionSummary.avgProtein}g{targets ? ` / ${targets.protein}g` : ""}
-                      </span>
-                    </div>
-                    {targets && <ProgressBar value={(nutritionSummary.avgProtein / Math.max(1, targets.protein)) * 100} tone="ice" />}
-                  </div>
-                  <div className="flex flex-col gap-1.5 rounded-md bg-inner p-3">
-                    <div className="flex justify-between text-sm font-semibold">
-                      <span><Text ro="Carbohidrați medii" en="Avg carbs" /></span>
-                      <span className="tabular-nums">
-                        {nutritionSummary.avgCarbs}g{targets ? ` / ${targets.carbs}g` : ""}
-                      </span>
-                    </div>
-                    {targets && <ProgressBar value={(nutritionSummary.avgCarbs / Math.max(1, targets.carbs)) * 100} tone="gold" />}
-                  </div>
-                  <div className="flex flex-col gap-1.5 rounded-md bg-inner p-3">
-                    <div className="flex justify-between text-sm font-semibold">
-                      <span><Text ro="Grăsimi medii" en="Avg fat" /></span>
-                      <span className="tabular-nums">
-                        {nutritionSummary.avgFat}g{targets ? ` / ${targets.fat}g` : ""}
-                      </span>
-                    </div>
-                    {targets && <ProgressBar value={(nutritionSummary.avgFat / Math.max(1, targets.fat)) * 100} tone="coral" />}
-                  </div>
-                </div>
+                <MacroInstrument
+                  kcal={nutritionSummary.avgKcal}
+                  targetKcal={targets?.kcal ?? 0}
+                  protein={nutritionSummary.avgProtein}
+                  targetProtein={targets?.protein ?? 0}
+                  carbs={nutritionSummary.avgCarbs}
+                  targetCarbs={targets?.carbs ?? 0}
+                  fat={nutritionSummary.avgFat}
+                  targetFat={targets?.fat ?? 0}
+                />
               )}
             </Card>
 
             {nutritionSummary.days.length > 0 && (
-              <Card>
-                <CardTitle>
-                  <Text ro="Zile înregistrate" en="Logged days" />
-                </CardTitle>
-                <div className="flex flex-col gap-2">
-                  {nutritionSummary.days.slice(0, 21).map((day) => (
-                    <div key={day.date} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-inner px-3.5 py-2.5 text-sm">
-                      <span className="font-semibold">
-                        {new Date(`${day.date}T00:00:00`).toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })}
-                      </span>
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
-                        <Badge tone="lime">{day.kcal} kcal</Badge>
-                        <Badge tone="ice">P {day.protein}g</Badge>
-                        <Badge tone="gold">C {day.carbs}g</Badge>
-                        <Badge tone="coral">F {day.fat}g</Badge>
-                      </div>
+              <Card
+                variant="rule"
+                pad="none"
+                header={{ title: t("Zile înregistrate", "Logged days") }}
+              >
+                <div className="pt-3">
+                  <Card variant="plate" pad="none">
+                    <div className="divide-y divide-line">
+                      {nutritionSummary.days.slice(0, 21).map((day) => (
+                        <div key={day.date} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                          <span className="type-body-s font-medium text-text">
+                            {new Date(`${day.date}T00:00:00`).toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" })}
+                          </span>
+                          <div className="type-micro flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span className="text-text">{day.kcal} KCAL</span>
+                            <span className="text-coral">P {day.protein}G</span>
+                            <span className="text-ice">C {day.carbs}G</span>
+                            <span className="text-lilac">{t("G", "F")} {day.fat}G</span>
+                          </div>
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  </Card>
                 </div>
               </Card>
             )}
@@ -857,9 +844,9 @@ export function ClientDetail({
 
             {primaryEnrollment && (
               <div className="flex flex-col gap-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-inner p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-well p-3">
                   <div>
-                    <p className="text-xs text-muted"><Text ro="Program curent" en="Current program" /></p>
+                    <p className="text-xs text-text-3"><Text ro="Program curent" en="Current program" /></p>
                     <p className="font-semibold">
                       {primaryEnrollment.program_title ?? t("Fără program", "No program")}
                     </p>
@@ -942,12 +929,12 @@ export function ClientDetail({
 
                 {/* Clone & customize specifically for this client */}
                 {coachPrograms.length > 0 && (
-                  <div className="flex flex-col gap-2.5 rounded-md bg-inner p-3.5">
+                  <div className="flex flex-col gap-2.5 rounded-md bg-well p-3.5">
                     <div>
                       <p className="font-semibold">
                         <Text ro="Personalizează program pentru acest client" en="Customize a program for this client" />
                       </p>
-                      <p className="text-xs text-soft">
+                      <p className="text-xs text-text-2">
                         <Text
                           ro="Clonează un template într-un program privat dedicat clientului și te duce direct în builder pentru ajustări."
                           en="Clones a template into a private copy for this client and opens the builder directly."
@@ -982,7 +969,7 @@ export function ClientDetail({
                 }
               >
                 <span className="flex items-center gap-2">
-                  <Lock className="size-5 text-lilac-text" />
+                  <Lock className="size-5 text-lilac" />
                   <Text ro="Note private antrenor" en="Private coach notes" />
                 </span>
               </CardTitle>
@@ -1020,7 +1007,7 @@ export function ClientDetail({
                   <Text ro="Salvează notițele" en="Save notes" />
                 </Button>
                 {noteUpdatedAt && (
-                  <span className="text-xs text-muted">
+                  <span className="text-xs text-text-3">
                     {t("Ultima actualizare", "Last updated")}:{" "}
                     {new Date(noteUpdatedAt).toLocaleString(locale, {
                       day: "numeric",

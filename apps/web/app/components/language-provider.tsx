@@ -57,7 +57,7 @@ export function LanguageSelector({ compact = false }: { compact?: boolean }) {
         onClick={() => setLanguage(next)}
         aria-label={t("Schimbă limba în engleză", "Switch language to Romanian")}
         title={t("Limbă: Română (click pentru EN)", "Language: English (click for RO)")}
-        className="inline-flex h-9 items-center justify-center rounded-md px-2 font-mono text-[11px] font-semibold uppercase tracking-[0.04em] text-soft transition-colors hover:bg-control hover:text-foreground"
+        className="inline-flex h-9 items-center justify-center rounded-md px-2 font-mono text-[11px] font-semibold uppercase tracking-[0.04em] text-text-2 transition-colors hover:bg-control hover:text-text"
       >
         {language}
       </button>
@@ -68,7 +68,7 @@ export function LanguageSelector({ compact = false }: { compact?: boolean }) {
       aria-label={t("Limba interfeței", "Interface language")}
       value={language}
       onChange={(event) => setLanguage(event.target.value as Language)}
-      className="h-10 appearance-none rounded-md border border-card-border bg-control px-3.5 text-sm font-semibold text-soft transition-colors hover:text-foreground"
+      className="h-10 appearance-none rounded-md border border-line bg-control px-3.5 text-sm font-semibold text-text-2 transition-colors hover:text-text"
     >
       <option value="en">English</option>
       <option value="ro">Română</option>

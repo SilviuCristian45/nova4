@@ -1,26 +1,31 @@
 "use client";
 
+// Instrument QR Check-in Scanner (Section 4.7):
+// - Full-screen camera with static 1.5px media-ink reticle (zero animated scan line) + torch toggle
+// - Result panel slides up (160ms) as an L3 float readable from 1.5m:
+//   * Success: accent fill + accent-ink text, 32px name, CHECKED IN · HH:MM mono 600 20px, membership line
+//   * Expiring / Warning: float fill + 8px gold top band
+//   * Error / Denied: float fill + 8px red top band
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Html5Qrcode } from "html5-qrcode";
 import {
   Camera,
-  CheckCircle2,
   Dumbbell,
+  Flashlight,
+  FlashlightOff,
   MapPin,
   QrCode,
   RefreshCw,
-  XCircle,
+  X,
 } from "lucide-react";
 import { extractQrToken, formatGymOutcomeMessage } from "@replog/shared";
 import { Text, useLanguage } from "@/app/components/language-provider";
 import {
-  Badge,
   Button,
   Card,
-  CardTitle,
-  Field,
-  Inner,
+  IconButton,
   Input,
   Message,
   Screen,
@@ -43,15 +48,107 @@ function getOptionalBrowserCoords(): Promise<{ latitude: number; longitude: numb
   });
 }
 
+function vibratePattern(pattern: number | number[]) {
+  if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+    try {
+      navigator.vibrate(pattern);
+    } catch {
+      // Ignore unsupported vibrate
+    }
+  }
+}
+
+export type GymOutcomeVariant = "success" | "warning" | "error";
+
+export function GymScanOutcomePanel({
+  variant,
+  headline,
+  timestampLabel,
+  statusLine,
+  membershipLine,
+  detailLine,
+  actions,
+}: {
+  variant: GymOutcomeVariant;
+  headline: string;
+  timestampLabel: string;
+  statusLine: string;
+  membershipLine?: string | null;
+  detailLine?: string | null;
+  actions?: React.ReactNode;
+}) {
+  if (variant === "success") {
+    return (
+      <div
+        role="status"
+        className="animate-sheet-in overflow-hidden rounded-xl bg-accent p-6 text-accent-ink shadow-float sm:p-8"
+      >
+        <div className="flex flex-col gap-3">
+          <p className="num text-[20px] font-semibold leading-tight tracking-[-0.02em] text-accent-ink">
+            {timestampLabel}
+          </p>
+          <h2 className="text-[32px] font-semibold leading-[1.1] tracking-[-0.025em] text-accent-ink">
+            {headline}
+          </h2>
+          <p className="type-body font-medium text-accent-ink/85">{statusLine}</p>
+          {membershipLine && (
+            <p className="type-micro border-t border-accent-ink/20 pt-3 text-accent-ink">
+              {membershipLine}
+            </p>
+          )}
+          {detailLine && (
+            <p className="type-readout-s text-accent-ink/85">{detailLine}</p>
+          )}
+          {actions && <div className="flex flex-wrap gap-2 pt-2">{actions}</div>}
+        </div>
+      </div>
+    );
+  }
+
+  const bandClass = variant === "warning" ? "bg-gold" : "bg-red";
+  const statusColorClass = variant === "warning" ? "text-gold" : "text-red";
+
+  return (
+    <div
+      role="status"
+      className="animate-sheet-in overflow-hidden rounded-xl border border-line-strong bg-float text-text shadow-float"
+    >
+      {/* 8px top band (Section 4.7) */}
+      <div aria-hidden="true" className={`h-2 w-full ${bandClass}`} />
+      <div className="flex flex-col gap-3 p-6 sm:p-8">
+        <p className={`num text-[20px] font-semibold leading-tight tracking-[-0.02em] ${statusColorClass}`}>
+          {timestampLabel}
+        </p>
+        <h2 className="text-[32px] font-semibold leading-[1.1] tracking-[-0.025em] text-text">
+          {headline}
+        </h2>
+        <p className="type-body text-text-2">{statusLine}</p>
+        {membershipLine && (
+          <p className="type-micro border-t border-line pt-3 text-text-3">
+            {membershipLine}
+          </p>
+        )}
+        {detailLine && (
+          <p className="type-readout-s text-text-2">{detailLine}</p>
+        )}
+        {actions && <div className="flex flex-wrap gap-2 pt-2">{actions}</div>}
+      </div>
+    </div>
+  );
+}
+
 export function GymScanClient({ initialCode }: { initialCode: string }) {
   const { t, locale } = useLanguage();
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [manualCode, setManualCode] = useState("");
   const [result, setResult] = useState<ApiScanCheckinResponse | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const cameraContainerRef = useRef<HTMLDivElement | null>(null);
   const autoTriggeredRef = useRef(false);
 
   const stopCamera = useCallback(async () => {
@@ -60,6 +157,8 @@ export function GymScanClient({ initialCode }: { initialCode: string }) {
     if (scanner && scanner.isScanning) {
       await scanner.stop().catch(() => {});
     }
+    setTorchOn(false);
+    setTorchSupported(false);
     setCameraActive(false);
   }, []);
 
@@ -68,6 +167,7 @@ export function GymScanClient({ initialCode }: { initialCode: string }) {
       const token = extractQrToken(rawInput);
       if (!token) {
         setApiError(t("Cod QR invalid.", "Invalid QR code."));
+        vibratePattern([60, 60, 60]);
         return;
       }
       setSubmitting(true);
@@ -82,7 +182,6 @@ export function GymScanClient({ initialCode }: { initialCode: string }) {
           },
         });
 
-        // If the gym requires GPS proximity and we hadn't requested coordinates yet, ask once and retry.
         if (res.gpsRejected && !coords) {
           const retryCoords = await getOptionalBrowserCoords();
           if (retryCoords) {
@@ -98,12 +197,18 @@ export function GymScanClient({ initialCode }: { initialCode: string }) {
         }
 
         setResult(res);
+        if (res.outcome === "allowed") {
+          vibratePattern(res.expiringSoon ? [30, 60, 30] : 25);
+        } else {
+          vibratePattern([60, 60, 60]);
+        }
       } catch (err) {
         setApiError(
           err instanceof ApiError
             ? err.message
             : t("Verificarea codului QR a eșuat.", "Failed to verify QR code."),
         );
+        vibratePattern([60, 60, 60]);
       } finally {
         setSubmitting(false);
       }
@@ -141,9 +246,20 @@ export function GymScanClient({ initialCode }: { initialCode: string }) {
           void stopCamera().then(() => submitQr(decodedText));
         },
         () => {
-          // Ignore per-frame decode misses.
+          // Ignore per-frame decode misses
         },
       )
+      .then(() => {
+        if (cancelled) return;
+        try {
+          const video = cameraContainerRef.current?.querySelector("video") as HTMLVideoElement | null;
+          const track = (video?.srcObject as MediaStream | null)?.getVideoTracks?.()[0];
+          const caps = track?.getCapabilities?.() as { torch?: boolean } | undefined;
+          if (caps?.torch) setTorchSupported(true);
+        } catch {
+          // Torch optional
+        }
+      })
       .catch(() => {
         if (!cancelled) {
           setCameraError(
@@ -164,12 +280,27 @@ export function GymScanClient({ initialCode }: { initialCode: string }) {
     };
   }, [cameraActive, stopCamera, submitQr, t]);
 
-  const outcomeTone = result
+  async function handleToggleTorch() {
+    try {
+      const video = cameraContainerRef.current?.querySelector("video") as HTMLVideoElement | null;
+      const track = (video?.srcObject as MediaStream | null)?.getVideoTracks?.()[0];
+      if (!track) return;
+      const next = !torchOn;
+      await track.applyConstraints({
+        advanced: [{ torch: next } as MediaTrackConstraintSet],
+      });
+      setTorchOn(next);
+    } catch {
+      setTorchSupported(false);
+    }
+  }
+
+  const outcomeVariant: GymOutcomeVariant | null = result
     ? result.outcome === "allowed"
       ? result.expiringSoon
-        ? "gold"
-        : "lime"
-      : "red"
+        ? "warning"
+        : "success"
+      : "error"
     : null;
 
   const outcomeText = result
@@ -188,172 +319,214 @@ export function GymScanClient({ initialCode }: { initialCode: string }) {
       )
     : null;
 
+  const checkedTimeShort = result
+    ? new Date(result.checkedInAt).toLocaleTimeString(locale, {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
+
+  const membershipParts: string[] = [];
+  if (result?.planName) membershipParts.push(result.planName.toUpperCase());
+  if (result?.planType === "session_pack" && result.sessionsAfter !== null) {
+    membershipParts.push(
+      `${result.sessionsAfter}${result.sessionsTotal ? `/${result.sessionsTotal}` : ""} ${t("ȘEDINȚE", "SESSIONS")}`,
+    );
+  } else if (result?.daysLeft !== null && result?.daysLeft !== undefined) {
+    membershipParts.push(`${result.daysLeft} ${t("ZILE RĂMASE", "DAYS LEFT")}`);
+  }
+
   return (
-    <Screen title={<Text ro="Check-in Sală QR" en="Gym QR Check-in" />} back="/gym">
+    <Screen
+      width="read"
+      eyebrow={t("CHECK-IN QR", "QR CHECK-IN")}
+      title={<Text ro="Check-in Sală QR" en="Gym QR Check-in" />}
+      back="/gym"
+    >
       {apiError && <Message tone="red">{apiError}</Message>}
+      {cameraError && <Message tone="red">{cameraError}</Message>}
 
-      {result && outcomeTone && (
-        <Card tone={outcomeTone}>
-          <div className="flex items-start gap-3">
-            {result.outcome === "allowed" ? (
-              <CheckCircle2 className="mt-0.5 size-8 shrink-0" />
-            ) : (
-              <XCircle className="mt-0.5 size-8 shrink-0" />
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-[22px] font-bold tracking-[-0.5px]">
-                  {result.outcome === "allowed"
-                    ? t("Check-in confirmat!", "Check-in confirmed!")
-                    : t("Acces respins", "Access denied")}
-                </h2>
-                {result.gymName && <Badge tone={outcomeTone}>{result.gymName}</Badge>}
-              </div>
-              <p className="mt-1 text-sm font-medium">{outcomeText}</p>
+      {/* Full-screen camera overlay with static reticle (Section 4.7) */}
+      {cameraActive && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t("Scanner QR Sală", "Gym QR Scanner")}
+          className="fixed inset-0 z-50 flex flex-col bg-black text-media-ink"
+        >
+          <div className="flex h-14 shrink-0 items-center justify-between border-b border-line bg-float px-4 text-text">
+            <div className="flex items-center gap-2">
+              <QrCode className="size-4.5 text-accent-text" strokeWidth={1.75} />
+              <span className="type-heading text-text">
+                <Text ro="Scanează posterul QR" en="Scan QR poster" />
+              </span>
             </div>
+            <IconButton
+              icon={X}
+              label={t("Închide camera", "Close camera")}
+              variant="ghost"
+              size="md"
+              onClick={() => void stopCamera()}
+            />
           </div>
 
-          <Inner className="gap-1.5 text-sm text-foreground">
-            <div className="flex justify-between gap-2">
-              <span className="text-muted">
-                <Text ro="Ora" en="Time" />
-              </span>
-              <span className="font-semibold tabular-nums">
-                {new Date(result.checkedInAt).toLocaleTimeString(locale, {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  second: "2-digit",
-                })}
-              </span>
-            </div>
-            {result.planName && (
-              <div className="flex justify-between gap-2">
-                <span className="text-muted">
-                  <Text ro="Abonament" en="Plan" />
-                </span>
-                <span className="font-semibold">{result.planName}</span>
-              </div>
-            )}
-            {result.planType === "session_pack" && result.sessionsAfter !== null && (
-              <div className="flex justify-between gap-2">
-                <span className="text-muted">
-                  <Text ro="Ședințe rămase" en="Sessions left" />
-                </span>
-                <span className="font-semibold tabular-nums">
-                  {result.sessionsAfter}
-                  {result.sessionsTotal ? ` / ${result.sessionsTotal}` : ""}
-                </span>
-              </div>
-            )}
-            {result.daysLeft !== null && (
-              <div className="flex justify-between gap-2">
-                <span className="text-muted">
-                  <Text ro="Zile rămase" en="Days left" />
-                </span>
-                <span className="font-semibold tabular-nums">{result.daysLeft}</span>
-              </div>
-            )}
-            {result.gpsRejected && result.distanceMeters !== null && (
-              <div className="flex justify-between gap-2">
-                <span className="flex items-center gap-1 text-muted">
-                  <MapPin className="size-3.5" />
-                  <Text ro="Distanță detectată" en="Detected distance" />
-                </span>
-                <span className="font-semibold tabular-nums">{result.distanceMeters} m</span>
-              </div>
-            )}
-          </Inner>
-
-          <div className="flex flex-wrap gap-2">
-            {result.outcome === "allowed" && (
-              <Link href="/insert" className={buttonClass({ variant: "primary" })}>
-                <Dumbbell className="size-4" />
-                <Text ro="Începe antrenamentul de azi" en="Start today's workout" />
-              </Link>
-            )}
-            <Button
-              variant="secondary"
-              icon={RefreshCw}
-              onClick={() => {
-                setResult(null);
-                setApiError(null);
-                setCameraError(null);
-                setCameraActive(true);
-              }}
+          <div
+            ref={cameraContainerRef}
+            className="relative flex flex-1 items-center justify-center overflow-hidden bg-black"
+          >
+            <div
+              id="gym-qr-reader"
+              className="h-full w-full [&_video]:h-full [&_video]:w-full [&_video]:object-cover"
+            />
+            {/* Single static 1.5px media-ink reticle (radius 14px, ZERO animated scan line) */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 flex items-center justify-center p-6"
             >
-              <Text ro="Scanează din nou" en="Scan again" />
-            </Button>
+              <div className="size-64 max-w-full rounded-lg border-[1.5px] border-media-ink" />
+            </div>
           </div>
-        </Card>
+
+          <div className="border-t border-line-strong bg-float px-4 py-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-text shadow-float">
+            <div className="mx-auto flex max-w-xl items-center justify-between gap-4">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="type-micro text-text-3">
+                  <Text ro="RECEPȚIE QR" en="QR RECEPTION" />
+                </span>
+                <p className="type-body-s text-text-2">
+                  <Text
+                    ro="Încadrează codul QR de la recepție în pătrat."
+                    en="Align the reception QR code inside the frame."
+                  />
+                </p>
+              </div>
+              {torchSupported && (
+                <IconButton
+                  icon={torchOn ? Flashlight : FlashlightOff}
+                  label={torchOn ? t("Oprește lanterna", "Turn off torch") : t("Pornește lanterna", "Turn on torch")}
+                  variant="secondary"
+                  size="lg"
+                  pressed={torchOn}
+                  onClick={() => void handleToggleTorch()}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* High-legibility 1.5m outcome panel (Section 4.7) */}
+      {result && outcomeVariant && (
+        <GymScanOutcomePanel
+          variant={outcomeVariant}
+          headline={
+            result.gymName ||
+            (result.outcome === "allowed"
+              ? t("Check-in confirmat", "Check-in confirmed")
+              : t("Acces respins", "Access denied"))
+          }
+          timestampLabel={
+            result.outcome === "allowed"
+              ? `${t("VALIDAT", "CHECKED IN")} · ${checkedTimeShort}`
+              : `${t("ACCES RESPINS", "ACCESS DENIED")} · ${checkedTimeShort}`
+          }
+          statusLine={outcomeText ?? ""}
+          membershipLine={membershipParts.length > 0 ? membershipParts.join(" · ") : null}
+          detailLine={
+            result.gpsRejected && result.distanceMeters !== null
+              ? `${t("Distanță detectată", "Detected distance")}: ${result.distanceMeters} m`
+              : null
+          }
+          actions={
+            <>
+              {result.outcome === "allowed" && (
+                <Link
+                  href="/insert"
+                  className={buttonClass({
+                    variant: outcomeVariant === "success" ? "secondary" : "primary",
+                    size: "md",
+                  })}
+                >
+                  <Dumbbell className="size-4.5" strokeWidth={1.75} />
+                  <span><Text ro="Începe antrenamentul" en="Start workout" /></span>
+                </Link>
+              )}
+              <Button
+                variant="secondary"
+                size="md"
+                icon={RefreshCw}
+                onClick={() => {
+                  setResult(null);
+                  setApiError(null);
+                  setCameraError(null);
+                  setCameraActive(true);
+                }}
+              >
+                <Text ro="Scanează din nou" en="Scan again" />
+              </Button>
+            </>
+          }
+        />
       )}
 
       {!result && (
-        <Card>
-          <CardTitle
-            description={
-              <Text
-                ro="Îndreaptă camera spre posterul QR de la recepție pentru a-ți valida intrarea."
-                en="Point your camera at the reception QR poster to validate your check-in."
-              />
-            }
+        <Card
+          variant="plate"
+          pad="lg"
+          header={{ title: t("Scanează posterul QR", "Scan QR poster") }}
+        >
+          <p className="type-body-s text-text-2">
+            <Text
+              ro="Îndreaptă camera spre posterul QR de la recepție pentru validare instant."
+              en="Point your camera at the reception QR poster for instant validation."
+            />
+          </p>
+          <Button
+            variant="primary"
+            size="xl"
+            block
+            icon={Camera}
+            loading={submitting}
+            onClick={() => {
+              setCameraError(null);
+              setCameraActive(true);
+            }}
           >
-            <Text ro="Scanează posterul QR" en="Scan QR poster" />
-          </CardTitle>
-
-          {cameraError && <Message tone="red">{cameraError}</Message>}
-
-          {cameraActive ? (
-            <div className="flex flex-col gap-3">
-              <div className="overflow-hidden rounded-lg bg-black">
-                <div id="gym-qr-reader" className="min-h-[300px] w-full" />
-              </div>
-              <Button variant="secondary" onClick={stopCamera}>
-                <Text ro="Oprește camera" en="Stop camera" />
-              </Button>
-            </div>
-          ) : (
-            <Button
-              large
-              icon={Camera}
-              busy={submitting}
-              onClick={() => {
-                setCameraError(null);
-                setCameraActive(true);
-              }}
-            >
-              <Text ro="Pornește camera QR" en="Open QR camera" />
-            </Button>
-          )}
+            <Text ro="Pornește camera QR" en="Open QR camera" />
+          </Button>
         </Card>
       )}
 
-      <Card>
-        <CardTitle
-          description={
-            <Text
-              ro="Dacă camera nu este disponibilă, poți lipi link-ul sau codul QR de la recepție."
-              en="If the camera is unavailable, paste the reception QR link or code."
-            />
-          }
-        >
-          <Text ro="Introducere manuală cod" en="Manual code entry" />
-        </CardTitle>
+      <Card
+        variant="rule"
+        pad="none"
+        header={{
+          title: t("Introducere manuală cod", "Manual code entry"),
+          meta: (
+            <span className="type-micro flex items-center gap-1 text-text-3">
+              <MapPin className="size-3.5" strokeWidth={1.75} />
+              GPS
+            </span>
+          ),
+        }}
+      >
         <form
           onSubmit={(e) => {
             e.preventDefault();
             void submitQr(manualCode);
           }}
-          className="flex flex-col gap-3 sm:flex-row sm:items-end"
+          className="flex flex-col gap-3 pt-3 sm:flex-row sm:items-end"
         >
-          <Field label={<Text ro="Cod sau URL QR" en="QR code or URL" />} htmlFor="manual-qr" className="flex-1">
+          <div className="min-w-0 flex-1">
             <Input
               id="manual-qr"
+              label={t("COD SAU URL QR", "QR CODE OR URL")}
               value={manualCode}
               onChange={(e) => setManualCode(e.target.value)}
-              placeholder="https://.../gym/scan?code=..."
+              placeholder="https://…/gym/scan?code=…"
             />
-          </Field>
-          <Button type="submit" icon={QrCode} busy={submitting}>
+          </div>
+          <Button type="submit" variant="secondary" size="md" icon={QrCode} loading={submitting}>
             <Text ro="Validează" en="Validate" />
           </Button>
         </form>

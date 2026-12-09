@@ -7,8 +7,8 @@ import {
   ClipboardList,
   Clock,
   Dumbbell,
+  Plus,
   Settings,
-  Trophy,
   UserPlus,
   Users,
   Utensils,
@@ -27,14 +27,10 @@ import type { FeedbackThreadItem } from "@/app/feedback/actions";
 import type { CheckinPhotoUrls, FeedbackReaction } from "@/lib/coach/types";
 import {
   Badge,
-  BigNumber,
   Card,
-  CardTitle,
-  Columns,
-  CtaCard,
   Empty,
+  Readout,
   Screen,
-  Stack,
   TextLink,
   buttonClass,
 } from "@/app/components/ui";
@@ -119,7 +115,8 @@ export default async function CoachHomePage() {
     serverApi<ApiCoachDashboard>("/coach/dashboard"),
   ]);
 
-  const labelClient = (id: string, name: string | null) => name?.trim() || `${t("Client", "Client")} #${id.slice(0, 6)}`;
+  const labelClient = (id: string, name: string | null) =>
+    name?.trim() || `${t("Client", "Client")} #${id.slice(0, 6)}`;
   const coachName = coachProfile?.display_name ?? coach.displayName ?? t("Antrenor", "Coach");
 
   const pendingItems: PendingRequestItem[] = dash.pendingRequests.map((e) => ({
@@ -163,227 +160,268 @@ export default async function CoachHomePage() {
 
   return (
     <Screen
+      width="wide"
+      eyebrow={`${coachName.toUpperCase()} · ${dash.activeClientsCount} ${t("CLIENȚI ACTIVI", "ACTIVE CLIENTS")}`}
       title={<Text ro="Zona Antrenor" en="Coach Studio" />}
-      right={
-        <div className="flex items-center gap-2">
-          <Link href="/coach/clients" className={buttonClass({ variant: "secondary", small: true })}>
-            <Users className="size-4" />
-            <Text ro="Clienți" en="Clients" />
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/coach/clients" className={buttonClass({ variant: "secondary", size: "sm" })}>
+            <Users className="size-4" strokeWidth={1.75} />
+            <span><Text ro="Clienți" en="Clients" /></span>
           </Link>
-          <Link href="/settings" aria-label={t("Setări", "Settings")} className={buttonClass({ variant: "secondary", small: true })}>
-            <Settings className="size-4" />
+          <Link href="/coach/programs" className={buttonClass({ variant: "secondary", size: "sm" })}>
+            <ClipboardList className="size-4" strokeWidth={1.75} />
+            <span><Text ro="Programe" en="Programs" /> ({dash.programsCount})</span>
+          </Link>
+          <Link href="/coach/meal-plans" className={buttonClass({ variant: "secondary", size: "sm" })}>
+            <Utensils className="size-4" strokeWidth={1.75} />
+            <span><Text ro="Planuri" en="Meal plans" /> ({dash.mealPlansCount})</span>
+          </Link>
+          <Link href="/coach/programs/new" className={buttonClass({ variant: "primary", size: "sm" })}>
+            <Plus className="size-4" strokeWidth={2} />
+            <span><Text ro="Program nou" en="New program" /></span>
+          </Link>
+          <Link
+            href="/settings"
+            aria-label={t("Setări", "Settings")}
+            className={buttonClass({ variant: "ghost", size: "sm" })}
+          >
+            <Settings className="size-4" strokeWidth={1.75} />
           </Link>
         </div>
       }
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted">
-          {t("Salut", "Hi")}, <span className="font-semibold text-foreground">{coachName}</span>
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/coach/programs" className={buttonClass({ variant: "outline", small: true })}>
-            <ClipboardList className="size-4" />
-            <Text ro="Programe" en="Programs" /> ({dash.programsCount})
-          </Link>
-          <Link href="/coach/meal-plans" className={buttonClass({ variant: "outline", small: true })}>
-            <Utensils className="size-4" />
-            <Text ro="Planuri alimentare" en="Meal plans" /> ({dash.mealPlansCount})
-          </Link>
-          <Link href="/coach/programs/new" className={buttonClass({ small: true })}>
-            <Text ro="+ Program nou" en="+ New program" />
-          </Link>
-          <Link href="/coach/meal-plans/new" className={buttonClass({ variant: "secondary", small: true })}>
-            <Text ro="+ Plan alimentar" en="+ Meal plan" />
-          </Link>
+      {/* Telemetry cluster: single L2 well divided by 1px hairlines (Law 4) */}
+      <Card variant="well" pad="none">
+        <div className="grid grid-cols-2 divide-y divide-line lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+          <div className="flex flex-col justify-between gap-2 p-4 sm:p-5">
+            <Readout
+              label={t("CLIENȚI ACTIVI", "ACTIVE CLIENTS")}
+              value={dash.activeClientsCount}
+              size="l"
+            />
+            <TextLink href="/coach/clients?status=active">
+              <Text ro="Vezi clienții" en="View clients" />
+            </TextLink>
+          </div>
+          <div className="flex flex-col justify-between gap-2 border-l border-line p-4 sm:p-5 lg:border-l-0">
+            <Readout
+              label={t("CERERI ÎN AȘTEPTARE", "PENDING REQUESTS")}
+              value={pendingItems.length}
+              size="l"
+              tone={pendingItems.length > 0 ? "gold" : undefined}
+            />
+            <TextLink href="/coach/clients?status=pending">
+              <Text ro="Gestionează cereri" en="Manage requests" />
+            </TextLink>
+          </div>
+          <div className="flex flex-col justify-between gap-2 p-4 sm:p-5">
+            <Readout
+              label={t("CHECK-IN-URI NOI", "UNREVIEWED CHECK-INS")}
+              value={unreviewedCheckins.length}
+              size="l"
+              tone={unreviewedCheckins.length > 0 ? "lilac" : undefined}
+            />
+            <span className="type-micro text-text-3">
+              <Text ro="REVIZUIRE MAI JOS" en="REVIEW BELOW" />
+            </span>
+          </div>
+          <div className="flex flex-col justify-between gap-2 border-l border-line p-4 sm:p-5 lg:border-l-0">
+            <Readout
+              label={t("PROGRAME PUBLICATE", "PUBLISHED PROGRAMS")}
+              value={dash.publishedProgramsCount}
+              unit={`/ ${dash.programsCount}`}
+              size="l"
+            />
+            <TextLink href="/coach/programs">
+              <Text ro="Deschide programele" en="Open programs" />
+            </TextLink>
+          </div>
         </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Card>
-          <span className="text-[13px] font-medium text-muted">
-            <Text ro="Clienți activi" en="Active clients" />
-          </span>
-          <BigNumber value={dash.activeClientsCount} />
-          <TextLink href="/coach/clients?status=active">
-            <Text ro="Vezi clienții" en="View clients" />
-          </TextLink>
-        </Card>
-        <Card tone={pendingItems.length > 0 ? "gold" : undefined}>
-          <span className="text-[13px] font-medium text-muted">
-            <Text ro="Cereri în așteptare" en="Pending requests" />
-          </span>
-          <BigNumber value={pendingItems.length} />
-          <TextLink href="/coach/clients?status=pending" tone={pendingItems.length > 0 ? "gold" : "lime"}>
-            <Text ro="Gestionează cereri" en="Manage requests" />
-          </TextLink>
-        </Card>
-        <Card tone={unreviewedCheckins.length > 0 ? "lilac" : undefined}>
-          <span className="text-[13px] font-medium text-muted">
-            <Text ro="Check-in-uri noi" en="Unreviewed check-ins" />
-          </span>
-          <BigNumber value={unreviewedCheckins.length} />
-          <span className="text-xs font-medium text-soft">
-            <Text ro="Răspuns rapid mai jos" en="Quick reply below" />
-          </span>
-        </Card>
-        <Card>
-          <span className="text-[13px] font-medium text-muted">
-            <Text ro="Programe publicate" en="Published programs" />
-          </span>
-          <BigNumber value={dash.publishedProgramsCount} unit={`/ ${dash.programsCount}`} />
-          <TextLink href="/coach/programs">
-            <Text ro="Deschide programele" en="Open programs" />
-          </TextLink>
-        </Card>
-      </div>
+      </Card>
 
       <PendingRequestsCard requests={pendingItems} />
 
       {unreviewedCheckins.length > 0 && (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle
-              description={
-                <Text
-                  ro="Răspunde rapid la check-in-urile săptămânale trimise de clienții activi."
-                  en="Reply quickly to weekly check-ins submitted by active clients."
-                />
-              }
-            >
+        <Card
+          variant="rule"
+          pad="none"
+          header={{
+            title: (
               <span className="flex items-center gap-2">
-                <ClipboardCheck className="size-5 text-lilac-text" />
+                <ClipboardCheck className="size-4.5 text-lilac" strokeWidth={1.75} />
                 <Text ro="Check-in-uri săptămânale nerevizuite" en="Unreviewed weekly check-ins" />
               </span>
-            </CardTitle>
-            <Badge tone="lilac">{unreviewedCheckins.length}</Badge>
+            ),
+            meta: <Badge tone="lilac">{unreviewedCheckins.length}</Badge>,
+          }}
+        >
+          <div className="pt-3">
+            <CoachCheckinReviewList items={unreviewedCheckins} showClientLink />
           </div>
-          <CoachCheckinReviewList items={unreviewedCheckins} showClientLink />
         </Card>
       )}
 
-      <Columns>
-        <Stack>
-          <Card>
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle
-                description={
-                  <Text
-                    ro={`Clienți activi fără antrenament de cel puțin ${DEFAULT_ADHERENCE_DAYS} zile vs. clienți nou-înscriși.`}
-                    en={`Active clients inactive for ${DEFAULT_ADHERENCE_DAYS}+ days vs. newly enrolled clients.`}
-                  />
-                }
-              >
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        {/* Adherence alerts (5 cols) */}
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-5">
+          <Card
+            variant="rule"
+            pad="none"
+            header={{
+              title: (
                 <span className="flex items-center gap-2">
-                  <AlertTriangle className="size-5 text-gold-text" />
+                  <AlertTriangle className="size-4.5 text-gold" strokeWidth={1.75} />
                   <Text ro="Alerte aderență" en="Adherence alerts" />
                 </span>
-              </CardTitle>
+              ),
+              meta: (
+                <span className="type-micro text-text-3">
+                  {DEFAULT_ADHERENCE_DAYS}+ {t("ZILE", "DAYS")}
+                </span>
+              ),
+            }}
+          >
+            <div className="flex flex-col gap-3 pt-3">
+              {pausedAlerts.length === 0 && newNoWorkouts.length === 0 ? (
+                <Card variant="well" pad="md">
+                  <p className="type-body-s text-text-2">
+                    {dash.activeClientsCount === 0 ? (
+                      <Text ro="Nu ai încă clienți activi." en="You have no active clients yet." />
+                    ) : (
+                      <Text
+                        ro="Toți clienții activi sunt la zi cu antrenamentele."
+                        en="All active clients are on track with their workouts."
+                      />
+                    )}
+                  </p>
+                </Card>
+              ) : (
+                <>
+                  {pausedAlerts.length > 0 && (
+                    <Card variant="plate" pad="none">
+                      <div className="border-b border-line px-4 py-2.5">
+                        <span className="type-micro text-red">
+                          <Text ro="ÎN PAUZĂ · FĂRĂ ANTRENAMENT RECENT" en="PAUSED · NO RECENT WORKOUT" />
+                        </span>
+                      </div>
+                      <div className="divide-y divide-line">
+                        {pausedAlerts.map((item) => (
+                          <Link
+                            key={item.clientId}
+                            href={`/coach/clients/${item.clientId}`}
+                            className="flex min-h-12 items-center justify-between gap-3 border-l-2 border-l-red px-4 py-3 transition-[background-color] dur-fast hover:bg-control/50"
+                          >
+                            <div className="min-w-0">
+                              <p className="type-body truncate font-medium text-text">{item.name}</p>
+                              <p className="type-micro text-text-3">
+                                {item.days} {t("ZILE", "DAYS")} · {t("ULTIMUL", "LAST")}{" "}
+                                {new Date(`${item.lastDate}T00:00:00`).toLocaleDateString(locale, {
+                                  day: "numeric",
+                                  month: "short",
+                                })}
+                              </p>
+                            </div>
+                            <ChevronRight className="size-4 shrink-0 text-text-3" strokeWidth={1.75} />
+                          </Link>
+                        ))}
+                      </div>
+                    </Card>
+                  )}
+
+                  {newNoWorkouts.length > 0 && (
+                    <Card variant="plate" pad="none">
+                      <div className="flex items-center gap-1.5 border-b border-line px-4 py-2.5">
+                        <UserPlus className="size-3.5 text-ice" strokeWidth={1.75} />
+                        <span className="type-micro text-ice">
+                          <Text ro="CLIENȚI NOI · 0 ANTRENAMENTE" en="NEW CLIENTS · 0 WORKOUTS" />
+                        </span>
+                      </div>
+                      <div className="divide-y divide-line">
+                        {newNoWorkouts.map((item) => (
+                          <Link
+                            key={item.clientId}
+                            href={`/coach/clients/${item.clientId}`}
+                            className={`flex min-h-12 items-center justify-between gap-3 border-l-2 px-4 py-3 transition-[background-color] dur-fast hover:bg-control/50 ${
+                              item.overdue ? "border-l-gold" : "border-l-ice"
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <p className="type-body truncate font-medium text-text">{item.name}</p>
+                              <p className="type-micro text-text-3">
+                                {item.overdue
+                                  ? t(
+                                      `ÎNSCRIS DE ${item.daysSinceStart}Z · FĂRĂ PRIMUL ANTRENAMENT`,
+                                      `ENROLLED ${item.daysSinceStart}D · NO FIRST WORKOUT`,
+                                    )
+                                  : t(
+                                      `NOU (${item.daysSinceStart === 0 ? "AZI" : `${item.daysSinceStart}Z`})`,
+                                      `NEW (${item.daysSinceStart === 0 ? "TODAY" : `${item.daysSinceStart}D`})`,
+                                    )}
+                              </p>
+                            </div>
+                            <ChevronRight className="size-4 shrink-0 text-text-3" strokeWidth={1.75} />
+                          </Link>
+                        ))}
+                      </div>
+                    </Card>
+                  )}
+                </>
+              )}
             </div>
-
-            {pausedAlerts.length === 0 && newNoWorkouts.length === 0 ? (
-              <p className="rounded-md bg-inner px-3.5 py-3 text-sm text-soft">
-                {dash.activeClientsCount === 0 ? (
-                  <Text ro="Nu ai încă clienți activi." en="You have no active clients yet." />
-                ) : (
-                  <Text ro="Toți clienții activi sunt la zi cu antrenamentele." en="All active clients are on track with their workouts." />
-                )}
-              </p>
-            ) : (
-              <div className="flex flex-col gap-3">
-                {pausedAlerts.length > 0 && (
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs font-semibold text-red-text">
-                      <Text ro="Clienți în pauză (fără antrenament recent)" en="Paused clients (no recent workout)" />
-                    </span>
-                    {pausedAlerts.map((item) => (
-                      <Link
-                        key={item.clientId}
-                        href={`/coach/clients/${item.clientId}`}
-                        className="flex items-center justify-between gap-2 rounded-md bg-red-soft px-3 py-2.5 text-sm transition-opacity active:opacity-75"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate font-semibold text-foreground">{item.name}</p>
-                          <p className="text-xs text-red-text">
-                            {t(`Nu s-a mai antrenat de ${item.days} zile`, `No workout for ${item.days} days`)} ·{" "}
-                            {t("ultimul", "last")}: {new Date(`${item.lastDate}T00:00:00`).toLocaleDateString(locale, { day: "numeric", month: "short" })}
-                          </p>
-                        </div>
-                        <ChevronRight className="size-4 shrink-0 text-red-text" />
-                      </Link>
-                    ))}
-                  </div>
-                )}
-
-                {newNoWorkouts.length > 0 && (
-                  <div className="flex flex-col gap-1.5">
-                    <span className="flex items-center gap-1.5 text-xs font-semibold text-ice-text">
-                      <UserPlus className="size-3.5" />
-                      <Text ro="Clienți noi (0 antrenamente logate)" en="New clients (0 workouts logged yet)" />
-                    </span>
-                    {newNoWorkouts.map((item) => (
-                      <Link
-                        key={item.clientId}
-                        href={`/coach/clients/${item.clientId}`}
-                        className={`flex items-center justify-between gap-2 rounded-md px-3 py-2.5 text-sm transition-opacity active:opacity-75 ${
-                          item.overdue ? "bg-gold-soft" : "bg-ice-soft"
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate font-semibold text-foreground">{item.name}</p>
-                          <p className={`text-xs ${item.overdue ? "text-gold-text" : "text-ice-text"}`}>
-                            {item.overdue
-                              ? t(
-                                  `Nou-înscris de ${item.daysSinceStart} zile — încă fără primul antrenament`,
-                                  `Enrolled ${item.daysSinceStart} days ago — no first workout yet`,
-                                )
-                              : t(
-                                  `Abia înscris (${item.daysSinceStart === 0 ? "azi" : `acum ${item.daysSinceStart} zile`}) — urmează primul antrenament`,
-                                  `Just joined (${item.daysSinceStart === 0 ? "today" : `${item.daysSinceStart}d ago`}) — first workout pending`,
-                                )}
-                          </p>
-                        </div>
-                        <ChevronRight className="size-4 shrink-0 text-muted" />
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
           </Card>
 
-          <CtaCard
-            href="/coach/programs/new"
-            label={<Text ro="Builder programe" en="Program builder" />}
-            title={<Text ro="Creează un program" en="Create a program" />}
-          />
-        </Stack>
+          <Card
+            variant="plate"
+            pad="md"
+            header={{
+              title: t("Creare rapidă", "Quick create"),
+            }}
+          >
+            <div className="flex flex-wrap gap-2">
+              <Link href="/coach/programs/new" className={buttonClass({ variant: "secondary", size: "md" })}>
+                <ClipboardList className="size-4" strokeWidth={1.75} />
+                <span><Text ro="Program nou" en="New program" /></span>
+              </Link>
+              <Link href="/coach/meal-plans/new" className={buttonClass({ variant: "secondary", size: "md" })}>
+                <Utensils className="size-4" strokeWidth={1.75} />
+                <span><Text ro="Plan alimentar" en="New meal plan" /></span>
+              </Link>
+            </div>
+          </Card>
+        </div>
 
-        <Stack>
-          <Card>
-            <CardTitle
-              description={
-                <Text
-                  ro="Antrenamente recente ale clienților activi și recorduri personale (ultimele 14 zile)."
-                  en="Recent active client workouts and personal records (last 14 days)."
-                />
-              }
-            >
-              <span className="flex items-center gap-2">
-                <Activity className="size-5 text-lime-text" />
-                <Text ro="Activitate recentă & PR-uri" en="Recent activity & PRs" />
-              </span>
-            </CardTitle>
-
-            {dash.recentWorkouts.length === 0 ? (
-              <Empty icon={Dumbbell}>
-                <Text
-                  ro="Niciun antrenament recent în ultimele 14 zile."
-                  en="No recent workouts in the last 14 days."
-                />
-              </Empty>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {dash.recentWorkouts.map((w) => {
+        {/* Recent client activity & PRs (7 cols) */}
+        <div className="flex min-w-0 flex-col gap-4 lg:col-span-7">
+          <Card
+            variant="rule"
+            pad="none"
+            header={{
+              title: (
+                <span className="flex items-center gap-2">
+                  <Activity className="size-4.5 text-accent-text" strokeWidth={1.75} />
+                  <Text ro="Activitate recentă & PR-uri" en="Recent activity & PRs" />
+                </span>
+              ),
+              meta: (
+                <span className="type-micro flex items-center gap-1 text-text-3">
+                  <Clock className="size-3.5" strokeWidth={1.75} />
+                  <Text ro="14 ZILE" en="14 DAYS" />
+                </span>
+              ),
+              action: <TextLink href="/coach/clients">{t("Toți clienții", "All clients")}</TextLink>,
+            }}
+          >
+            <div className="flex flex-col gap-3 pt-3">
+              {dash.recentWorkouts.length === 0 ? (
+                <Empty icon={Dumbbell} title={<Text ro="Fără activitate recentă" en="No recent activity" />}>
+                  <Text
+                    ro="Niciun antrenament recent în ultimele 14 zile."
+                    en="No recent workouts in the last 14 days."
+                  />
+                </Empty>
+              ) : (
+                dash.recentWorkouts.map((w) => {
                   const sets = w.sets ?? [];
                   const cardio = w.cardio ?? [];
                   const prSets = sets.filter((s) => s.isPr);
@@ -396,50 +434,48 @@ export default async function CoachHomePage() {
                   const feedbackItems: FeedbackThreadItem[] = w.feedback ?? [];
 
                   return (
-                    <div key={w.id} className="flex flex-col gap-2.5 rounded-md bg-inner p-3">
+                    <Card key={w.id} variant="plate" pad="md">
                       <Link
                         href={`/coach/clients/${w.userId}?tab=workouts`}
-                        className="flex flex-wrap items-start justify-between gap-2 transition-opacity active:opacity-75"
+                        className="flex flex-wrap items-start justify-between gap-2 transition-opacity dur-fast hover:opacity-80"
                       >
                         <div className="min-w-0">
-                          <p className="truncate font-semibold text-foreground">{labelClient(w.userId, w.clientName)}</p>
-                          <p className="text-xs text-muted">
-                            {w.workoutMode === "cardio" ? "Cardio" : <WorkoutLabel value={w.split} />} · {dateText}
+                          <p className="type-heading truncate text-text">
+                            {labelClient(w.userId, w.clientName)}
+                          </p>
+                          <p className="type-micro text-text-3">
+                            {w.workoutMode === "cardio" ? "CARDIO" : <WorkoutLabel value={w.split} />} ·{" "}
+                            {dateText}
                           </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5">
                           {w.workoutMode === "strength" ? (
-                            <Badge>{sets.length} {t("seturi", "sets")}</Badge>
+                            <Badge tone="neutral">
+                              {sets.length} {t("SERII", "SETS")}
+                            </Badge>
                           ) : (
-                            <Badge tone="coral">
-                              {cardio.reduce((sum, c) => sum + c.durationMin, 0)} min
+                            <Badge tone="ice">
+                              {cardio.reduce((sum, c) => sum + c.durationMin, 0)} MIN
                             </Badge>
                           )}
-                          {avgRir !== null && <Badge tone="ice">RIR {avgRir}</Badge>}
-                          {prSets.length > 0 && (
-                            <Badge tone="lime" className="gap-1">
-                              <Trophy className="size-3" />
-                              {prSets.length} PR
-                            </Badge>
-                          )}
+                          {avgRir !== null && <Badge tone="outline">RIR {avgRir}</Badge>}
+                          {prSets.length > 0 && <Badge tone="pr">{prSets.length} PR</Badge>}
                         </div>
                       </Link>
 
                       {prSets.length > 0 && (
                         <div className="flex flex-wrap gap-1.5">
                           {prSets.slice(0, 3).map((pr, idx) => (
-                            <span
-                              key={`${w.id}-pr-${idx}`}
-                              className="inline-flex items-center gap-1 rounded-sm bg-lime-soft px-2 py-0.5 text-xs font-semibold text-lime-text"
-                            >
-                              <Trophy className="size-3" />
-                              {exerciseName(pr.exercise, language)} · {Number(pr.weight) > 0 ? `${format(Number(pr.weight))} × ` : ""}{pr.reps}
-                            </span>
+                            <Badge key={`${w.id}-pr-${idx}`} tone="accent">
+                              {exerciseName(pr.exercise, language)} ·{" "}
+                              {Number(pr.weight) > 0 ? `${format(Number(pr.weight))} × ` : ""}
+                              {pr.reps}
+                            </Badge>
                           ))}
                         </div>
                       )}
 
-                      <div className="border-t border-line pt-2">
+                      <div className="border-t border-line pt-2.5">
                         <WorkoutFeedbackThread
                           workoutId={w.id}
                           currentUserId={coach.userId}
@@ -451,24 +487,14 @@ export default async function CoachHomePage() {
                           placeholderEn="Leave quick feedback on this session..."
                         />
                       </div>
-                    </div>
+                    </Card>
                   );
-                })}
-              </div>
-            )}
-
-            <div className="flex items-center justify-between pt-1">
-              <TextLink href="/coach/clients">
-                <Text ro="Toți clienții" en="All clients" />
-              </TextLink>
-              <span className="flex items-center gap-1 text-xs text-muted">
-                <Clock className="size-3.5" />
-                <Text ro="Ultimele 14 zile" en="Last 14 days" />
-              </span>
+                })
+              )}
             </div>
           </Card>
-        </Stack>
-      </Columns>
+        </div>
+      </div>
     </Screen>
   );
 }

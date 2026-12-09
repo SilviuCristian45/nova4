@@ -140,7 +140,7 @@ export function CheckinPhotoLightbox({
                 type="button"
                 onClick={() => setIndex(idx)}
                 className={`rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                  idx === index ? "bg-lime text-on-solid" : "bg-white/15 text-white"
+                  idx === index ? "bg-accent text-accent-ink" : "bg-white/15 text-white"
                 }`}
               >
                 {checkinSlotLabel(item.slot, t)}
@@ -154,7 +154,7 @@ export function CheckinPhotoLightbox({
             href={current.url}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-control px-4 text-sm font-semibold text-foreground"
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-control px-4 text-sm font-semibold text-text"
           >
             <ExternalLink className="size-4" />
             {t("Deschide originalul", "Open full image")}

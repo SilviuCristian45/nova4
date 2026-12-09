@@ -156,7 +156,7 @@ export default function WeightInput() {
               }}
               className="w-0 min-w-0 flex-1 bg-transparent p-0 text-[36px] font-bold leading-none tracking-[-0.04em] tabular-nums outline-none focus-visible:outline-none disabled:opacity-50 sm:text-[38px]"
             />
-            <span className="font-mono text-[13px] font-medium text-muted">{unit}</span>
+            <span className="font-mono text-[13px] font-medium text-text-3">{unit}</span>
           </div>
 
           <div className="flex items-center justify-between gap-2">
@@ -171,7 +171,7 @@ export default function WeightInput() {
               max={today || undefined}
               disabled={pending}
               onChange={(event) => setSelectedDate(event.target.value)}
-              className="h-9 min-w-0 flex-1 rounded-sm border border-card-border bg-inner px-2.5 font-mono text-[12px] text-soft outline-none transition-colors hover:border-card-border-strong focus:border-lime focus:text-foreground disabled:opacity-50"
+              className="h-9 min-w-0 flex-1 rounded-sm border border-line bg-well px-2.5 font-mono text-[12px] text-text-2 outline-none transition-colors hover:border-line-strong focus:border-accent focus:text-text disabled:opacity-50"
             />
             {changed && !blocked && (
               <button type="submit" disabled={pending || isLoading} className={buttonClass({ small: true })}>
@@ -184,22 +184,22 @@ export default function WeightInput() {
       </div>
 
       <div className="flex flex-col gap-1">
-        {isLoading && <p role="status" className="font-mono text-[11px] text-muted">{t("Se încarcă...", "Loading...")}</p>}
+        {isLoading && <p role="status" className="font-mono text-[11px] text-text-3">{t("Se încarcă...", "Loading...")}</p>}
         {!isLoading && !error && savedWeight === null && !weight && (
-          <p className="text-[12px] text-muted">
+          <p className="text-[12px] text-text-3">
             {t(`Nicio cântărire azi. Introdu valoarea în ${unit}.`, `No weigh-in today. Enter value in ${unit}.`)}
           </p>
         )}
-        {weight && parsedWeight === null && <p className="text-[12px] font-medium text-red-text">{errorText("invalid-weight")}</p>}
+        {weight && parsedWeight === null && <p className="text-[12px] font-medium text-red">{errorText("invalid-weight")}</p>}
         {saved && (
-          <p role="status" className="text-[12px] font-semibold text-lime-text">
+          <p role="status" className="text-[12px] font-semibold text-accent-text">
             {ownerId
               ? t("Salvat local; sincronizare în așteptare.", "Saved locally; pending sync.")
               : t("Greutatea a fost salvată.", "Weight saved.")}
           </p>
         )}
         {error && (
-          <div role="alert" className="text-[12px] font-semibold text-red-text">
+          <div role="alert" className="text-[12px] font-semibold text-red">
             <p>{errorText(error)}</p>
             {loadFailed && (
               <button type="button" onClick={() => setRetry((value) => value + 1)} className="mt-1 underline">

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { Lock } from "lucide-react";
 import { closestBodyWeight } from "@replog/shared";
 import { Text } from "@/app/components/language-provider";
 import { Message, Screen } from "@/app/components/ui";
@@ -42,8 +43,8 @@ export default async function PhotosPage() {
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
     return (
-      <Screen title={title}>
-        <Message>
+      <Screen width="wide" back={false} title={title}>
+        <Message tone="red">
           <Text ro="Nu s-au putut încărca pozele:" en="Could not load the photos:" /> {message}
         </Message>
       </Screen>
@@ -64,7 +65,20 @@ export default async function PhotosPage() {
     }));
 
   return (
-    <Screen title={title}>
+    <Screen
+      width="wide"
+      back={false}
+      eyebrow={
+        <span className="inline-flex items-center gap-1.5">
+          <Lock className="size-3.5" strokeWidth={1.75} />
+          <span>
+            <Text ro="CRIPTATE" en="ENCRYPTED" /> · {photos.length}{" "}
+            <Text ro={photos.length === 1 ? "POZĂ" : "POZE"} en={photos.length === 1 ? "PHOTO" : "PHOTOS"} />
+          </span>
+        </span>
+      }
+      title={title}
+    >
       <PhotoGallery photos={photos} />
     </Screen>
   );

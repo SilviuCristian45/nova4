@@ -1,51 +1,164 @@
-// Class recipes shared by client components and by server pages that render links or native controls.
+// Instrument class recipes shared by client components and server pages (Section 3.4-3.6).
+// Zero raw hex, rgba, px font-size, or duration literals — every value maps to globals.css tokens.
 
 import { cx, toneBorder, toneSoft, toneText, type Tone } from "./tone";
 
-export type ButtonVariant = "primary" | "secondary" | "outline" | "soft" | "danger";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "outline" | "soft";
+export type ButtonSize = "sm" | "md" | "lg" | "xl";
 
-const variantClass: Record<Exclude<ButtonVariant, "soft">, string> = {
-  primary: "bg-lime text-on-solid border-transparent hover:bg-lime-hover",
-  secondary: "bg-control text-foreground border-card-border hover:bg-inner hover:border-card-border-strong",
-  outline: "bg-transparent text-foreground border-card-border-strong hover:bg-inner",
-  danger: "bg-red text-white border-transparent hover:opacity-90",
+const buttonSizeClass: Record<ButtonSize, string> = {
+  sm: "h-8 px-3 type-body-s font-medium rounded-ctrl-sm",
+  md: "h-10 px-4 btn-text-md rounded-md",
+  lg: "h-12 px-5 btn-text-lg rounded-md",
+  xl: "h-16 px-6 btn-text-xl rounded-lg",
 };
 
-// Tactile architectural button: crisp 12px radius, real desktop hover states, subtle active press.
-export function buttonClass({ variant = "primary", tone = "lime", large, small, className }: {
-  variant?: ButtonVariant; tone?: Tone; large?: boolean; small?: boolean; className?: string;
+const buttonVariantClass: Record<Exclude<ButtonVariant, "soft">, string> = {
+  primary: cx(
+    "bg-accent text-accent-ink border-transparent shadow-button",
+    "hover:bg-accent-hover active:bg-accent-press active:shadow-none active:translate-y-px",
+    "disabled:bg-control disabled:text-text-3 disabled:shadow-none disabled:opacity-100",
+    "aria-disabled:bg-control aria-disabled:text-text-3 aria-disabled:shadow-none aria-disabled:opacity-100",
+  ),
+  secondary: cx(
+    "bg-control text-text border-line-strong",
+    "hover:bg-control-hi active:bg-control-hi active:translate-y-px",
+    "disabled:opacity-40 aria-disabled:opacity-40",
+  ),
+  outline: cx(
+    "bg-transparent text-text border-line-strong",
+    "hover:bg-control active:bg-control-hi active:translate-y-px",
+    "disabled:opacity-40 aria-disabled:opacity-40",
+  ),
+  ghost: cx(
+    "bg-transparent text-text-2 border-transparent",
+    "hover:bg-control hover:text-text active:bg-control-hi active:translate-y-px",
+    "disabled:opacity-40 aria-disabled:opacity-40",
+  ),
+  danger: cx(
+    "bg-transparent text-red border-red-outline",
+    "hover:bg-red-dim active:bg-red-press active:translate-y-px",
+    "disabled:opacity-40 aria-disabled:opacity-40",
+  ),
+};
+
+export function resolveButtonSize({
+  size,
+  large,
+  small,
+}: {
+  size?: ButtonSize;
+  large?: boolean;
+  small?: boolean;
+}): ButtonSize {
+  if (size) return size;
+  if (large) return "lg";
+  if (small) return "sm";
+  return "md";
+}
+
+export function buttonClass({
+  variant = "primary",
+  size,
+  tone = "accent",
+  large,
+  small,
+  block,
+  className,
+}: {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  tone?: Tone;
+  large?: boolean;
+  small?: boolean;
+  block?: boolean;
+  className?: string;
+} = {}) {
+  const resolvedSize = resolveButtonSize({ size, large, small });
+  return cx(
+    "relative inline-flex shrink-0 items-center justify-center gap-2 overflow-hidden whitespace-nowrap border",
+    "transition-[background-color,border-color,color,opacity,transform] dur-fast",
+    "disabled:pointer-events-none aria-disabled:pointer-events-none",
+    block && "w-full",
+    buttonSizeClass[resolvedSize],
+    variant === "soft"
+      ? cx(toneSoft[tone], toneBorder[tone], "hover:opacity-90 active:translate-y-px disabled:opacity-40")
+      : buttonVariantClass[variant],
+    className,
+  );
+}
+
+export type IconButtonSize = "sm" | "md" | "lg";
+export type IconButtonVariant = "ghost" | "secondary";
+
+// Hit area is never below 44px: sm (32px visual) and md (40px visual) expand invisibly via ::after.
+const iconButtonSizeClass: Record<IconButtonSize, string> = {
+  sm: "size-8 rounded-ctrl-sm after:absolute after:-inset-1.5 after:content-['']",
+  md: "size-10 rounded-md after:absolute after:-inset-0.5 after:content-['']",
+  lg: "size-12 rounded-md",
+};
+
+export function iconButtonClass({
+  size = "md",
+  variant,
+  pressed,
+  tone,
+  plain,
+  className,
+}: {
+  size?: IconButtonSize;
+  variant?: IconButtonVariant;
+  pressed?: boolean;
+  tone?: Tone;
+  plain?: boolean;
+  className?: string;
+} = {}) {
+  const resolvedVariant: IconButtonVariant = variant ?? (plain ? "ghost" : "secondary");
+  return cx(
+    "relative inline-flex shrink-0 items-center justify-center border",
+    "transition-[background-color,border-color,color,opacity,transform] dur-fast active:translate-y-px",
+    "disabled:pointer-events-none disabled:opacity-40",
+    iconButtonSizeClass[size],
+    pressed
+      ? "border-line-strong bg-control text-accent-text"
+      : resolvedVariant === "ghost"
+        ? cx(
+            "border-transparent bg-transparent hover:bg-control active:bg-control-hi",
+            tone ? toneText[tone] : "text-text-2 hover:text-text",
+          )
+        : tone
+          ? cx(toneSoft[tone], toneBorder[tone], "hover:opacity-90")
+          : "border-line-strong bg-control text-text-2 hover:bg-control-hi hover:text-text",
+    className,
+  );
+}
+
+export function inputClass({
+  big,
+  center,
+  compact,
+  tall,
+  error,
+  className,
+}: {
+  big?: boolean;
+  center?: boolean;
+  compact?: boolean;
+  tall?: boolean;
+  error?: boolean;
+  className?: string;
 } = {}) {
   return cx(
-    "inline-flex items-center justify-center gap-2 rounded-md border font-semibold tracking-[-0.01em] transition-[background-color,border-color,color,opacity,transform] duration-150 active:scale-[0.985]",
-    "disabled:pointer-events-none disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45",
-    large ? "min-h-[52px] px-6 text-[15.5px]" : small ? "min-h-9 px-3.5 text-[13px]" : "min-h-[44px] px-4.5 text-[14px]",
-    variant === "soft" ? cx(toneSoft[tone], toneBorder[tone], "hover:opacity-90") : variantClass[variant],
-    className,
-  );
-}
-
-// Round/squircle icon button. `plain` drops the fill; a tone gives it a soft accent fill.
-export function iconButtonClass({ tone, plain, className }: { tone?: Tone; plain?: boolean; className?: string } = {}) {
-  return cx(
-    "inline-flex size-10 shrink-0 items-center justify-center rounded-md border transition-colors active:opacity-70 disabled:opacity-30",
-    plain
-      ? cx("border-transparent bg-transparent hover:bg-inner", tone ? toneText[tone] : "text-soft hover:text-foreground")
-      : tone
-        ? cx(toneSoft[tone], toneBorder[tone], "hover:opacity-90")
-        : "border-card-border bg-control text-soft hover:bg-inner hover:text-foreground",
-    className,
-  );
-}
-
-// Filled input with crisp hairline border and focused elevation. `big` is the bold centred variant for weight and reps.
-// `compact` narrows the side padding for the small number fields of the set form.
-export function inputClass({ big, center, compact, className }: { big?: boolean; center?: boolean; compact?: boolean; className?: string } = {}) {
-  return cx(
-    "min-h-[46px] w-full min-w-0 rounded-md border border-card-border bg-inner text-foreground outline-none",
-    compact ? "px-1" : "px-3.5",
-    "transition-colors hover:border-card-border-strong focus:border-lime focus:bg-card focus-visible:outline-none disabled:opacity-50",
-    big ? "text-[17px] font-bold" : "text-[14.5px]",
-    (big || center) && "text-center font-bold tabular-nums",
+    "w-full min-w-0 rounded-md border bg-well text-text shadow-well outline-none",
+    tall || big ? "h-12" : "h-11",
+    compact ? "px-1.5" : "px-3",
+    "transition-[border-color,background-color] dur-fast",
+    error
+      ? "border-red focus:border-red focus:ring-1 focus:ring-red"
+      : "border-line-ui hover:border-line-strong focus:border-ring focus:ring-1 focus:ring-ring",
+    "focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40",
+    big ? "type-readout" : "type-body",
+    (big || center) && "num text-center",
     className,
   );
 }

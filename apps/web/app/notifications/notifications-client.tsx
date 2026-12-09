@@ -115,7 +115,7 @@ export function NotificationsClient({ initialItems }: { initialItems: AppNotific
             return (
               <div key={item.id}>
                 {idx > 0 && <div className="mx-4 h-px bg-line" />}
-                <div className={`flex items-center gap-2 px-4 py-3.5 ${isUnread ? "bg-inner/60" : ""}`}>
+                <div className={`flex items-center gap-2 px-4 py-3.5 ${isUnread ? "bg-well/60" : ""}`}>
                   <button
                     type="button"
                     onClick={() => void handleOpen(item)}
@@ -123,23 +123,23 @@ export function NotificationsClient({ initialItems }: { initialItems: AppNotific
                   >
                     <span
                       className={`mt-1.5 size-2.5 shrink-0 rounded-full ${
-                        isUnread ? "bg-lime" : "bg-transparent"
+                        isUnread ? "bg-accent" : "bg-transparent"
                       }`}
                       aria-hidden="true"
                     />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-foreground">{formatted.title}</span>
+                        <span className="font-semibold text-text">{formatted.title}</span>
                         {isUnread && (
                           <Badge tone={formatted.tone ?? "lime"}>
                             <Text ro="Nou" en="New" />
                           </Badge>
                         )}
                       </span>
-                      <span className="text-sm text-soft">{formatted.body}</span>
-                      <span className="text-xs text-muted">{dateText}</span>
+                      <span className="text-sm text-text-2">{formatted.body}</span>
+                      <span className="text-xs text-text-3">{dateText}</span>
                     </span>
-                    {item.link && <ChevronRight className="mt-1 size-4 shrink-0 text-muted" />}
+                    {item.link && <ChevronRight className="mt-1 size-4 shrink-0 text-text-3" />}
                   </button>
                   <IconButton
                     icon={Trash2}

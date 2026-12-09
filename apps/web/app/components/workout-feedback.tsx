@@ -86,7 +86,7 @@ export function WorkoutFeedbackThread({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex w-fit items-center gap-1.5 rounded-full bg-control px-3 py-1.5 text-xs font-semibold text-soft transition-colors active:opacity-75"
+        className="inline-flex w-fit items-center gap-1.5 rounded-full bg-control px-3 py-1.5 text-xs font-semibold text-text-2 transition-colors active:opacity-75"
       >
         <MessageSquare className="size-3.5" />
         <Text ro="Lasă feedback" en="Leave feedback" />
@@ -98,15 +98,15 @@ export function WorkoutFeedbackThread({
     <div className="flex flex-col gap-2.5">
       {collapsible && (
         <div className="flex items-center justify-between">
-          <span className="flex items-center gap-1.5 text-xs font-semibold text-soft">
-            <MessageSquare className="size-3.5 text-ice-text" />
+          <span className="flex items-center gap-1.5 text-xs font-semibold text-text-2">
+            <MessageSquare className="size-3.5 text-ice" />
             <Text ro="Feedback" en="Feedback" /> ({items.length})
           </span>
           {items.length === 0 && (
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="text-xs font-medium text-muted"
+              className="text-xs font-medium text-text-3"
             >
               <Text ro="Ascunde" en="Hide" />
             </button>
@@ -128,12 +128,12 @@ export function WorkoutFeedbackThread({
               <div
                 key={item.id}
                 className={`flex flex-col gap-1 rounded-md px-3 py-2.5 text-sm ${
-                  item.isCoachAuthor ? "border border-ice-border bg-ice-soft" : "bg-inner"
+                  item.isCoachAuthor ? "border border-line-strong bg-ice-dim" : "bg-well"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-xs font-bold text-foreground">
+                    <span className="text-xs font-bold text-text">
                       {own ? t("Tu", "You") : item.authorName}
                     </span>
                     {item.isCoachAuthor && (
@@ -141,13 +141,13 @@ export function WorkoutFeedbackThread({
                     )}
                     {item.reaction && (
                       <span
-                        className="rounded-full bg-card px-2 py-0.5 text-xs font-semibold text-foreground"
+                        className="rounded-full bg-plate px-2 py-0.5 text-xs font-semibold text-text"
                         title={language === "ro" ? REACTION_META[item.reaction].ro : REACTION_META[item.reaction].en}
                       >
                         {REACTION_META[item.reaction].emoji}
                       </span>
                     )}
-                    <span className="text-[11px] text-muted">{timeLabel}</span>
+                    <span className="text-[11px] text-text-3">{timeLabel}</span>
                   </div>
                   {own && (
                     <IconButton
@@ -160,7 +160,7 @@ export function WorkoutFeedbackThread({
                     />
                   )}
                 </div>
-                <p className="whitespace-pre-wrap break-words text-[13px] text-foreground">{item.body}</p>
+                <p className="whitespace-pre-wrap break-words text-[13px] text-text">{item.body}</p>
               </div>
             );
           })}
@@ -179,7 +179,7 @@ export function WorkoutFeedbackThread({
                   type="button"
                   onClick={() => setReaction(active ? null : key)}
                   className={`inline-flex min-h-8 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors ${
-                    active ? "bg-lime text-on-solid" : "bg-control text-soft"
+                    active ? "bg-accent text-accent-ink" : "bg-control text-text-2"
                   }`}
                 >
                   <span>{meta.emoji}</span>

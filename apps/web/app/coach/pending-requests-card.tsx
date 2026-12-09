@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Clock, X } from "lucide-react";
 import { Text, useLanguage } from "@/app/components/language-provider";
-import { Badge, Button, Card, CardTitle, Message } from "@/app/components/ui";
+import { Badge, Button, Card, Message } from "@/app/components/ui";
 import { respondToEnrollmentAction } from "./clients/actions";
 
 export type PendingRequestItem = {
@@ -17,7 +17,7 @@ export type PendingRequestItem = {
 
 export function PendingRequestsCard({ requests }: { requests: PendingRequestItem[] }) {
   const router = useRouter();
-  const { locale } = useLanguage();
+  const { t, locale } = useLanguage();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,27 +39,27 @@ export function PendingRequestsCard({ requests }: { requests: PendingRequestItem
   }
 
   return (
-    <Card tone="gold">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <CardTitle
-          description={
-            <Text
-              ro="Aprobă sau respinge cererile de înscriere direct de aici."
-              en="Approve or reject enrollment requests directly from here."
-            />
-          }
-        >
-          <span className="flex items-center gap-2 text-foreground">
-            <Clock className="size-5 text-gold-text" />
+    <Card
+      variant="plate"
+      pad="none"
+      header={{
+        title: (
+          <span className="flex items-center gap-2">
+            <Clock className="size-4.5 text-gold" strokeWidth={1.75} />
             <Text ro="Cereri noi de înscriere" en="Pending enrollment requests" />
           </span>
-        </CardTitle>
-        <Badge tone="gold">{requests.length}</Badge>
-      </div>
+        ),
+        meta: <Badge tone="gold">{requests.length} {t("ÎN AȘTEPTARE", "PENDING")}</Badge>,
+      }}
+      className="border-l-2 border-l-gold"
+    >
+      {error && (
+        <div className="px-4 pt-3">
+          <Message tone="red">{error}</Message>
+        </div>
+      )}
 
-      {error && <Message>{error}</Message>}
-
-      <div className="flex flex-col gap-2">
+      <div className="divide-y divide-line">
         {requests.map((req) => {
           const dateLabel = new Date(req.createdAt).toLocaleDateString(locale, {
             day: "numeric",
@@ -68,32 +68,32 @@ export function PendingRequestsCard({ requests }: { requests: PendingRequestItem
           return (
             <div
               key={req.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-card p-3.5 text-foreground"
+              className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
             >
               <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold">{req.clientName}</p>
-                <p className="truncate text-xs text-muted">
+                <p className="type-heading truncate text-text">{req.clientName}</p>
+                <p className="type-micro text-text-3">
                   {req.programTitle} · {dateLabel}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button
-                  small
+                  variant="secondary"
+                  size="sm"
                   icon={Check}
-                  busy={busyId === `${req.id}-active`}
+                  loading={busyId === `${req.id}-active`}
                   disabled={busyId !== null && busyId !== `${req.id}-active`}
-                  onClick={() => respond(req.id, "active")}
+                  onClick={() => void respond(req.id, "active")}
                 >
                   <Text ro="Aprobă" en="Approve" />
                 </Button>
                 <Button
-                  variant="soft"
-                  tone="red"
-                  small
+                  variant="danger"
+                  size="sm"
                   icon={X}
-                  busy={busyId === `${req.id}-rejected`}
+                  loading={busyId === `${req.id}-rejected`}
                   disabled={busyId !== null && busyId !== `${req.id}-rejected`}
-                  onClick={() => respond(req.id, "rejected")}
+                  onClick={() => void respond(req.id, "rejected")}
                 >
                   <Text ro="Respinge" en="Reject" />
                 </Button>

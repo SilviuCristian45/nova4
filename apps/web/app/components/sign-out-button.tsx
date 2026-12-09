@@ -34,13 +34,13 @@ export function SignOutButton({ compact = false }: { compact?: boolean }) {
         title={t("Deconectare", "Sign out")}
         className={
           compact
-            ? "inline-flex size-9 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-red-soft hover:text-red-text disabled:opacity-40"
+            ? "inline-flex size-9 shrink-0 items-center justify-center rounded-md text-text-3 transition-colors hover:bg-red-dim hover:text-red disabled:opacity-40"
             : iconButtonClass()
         }
       >
         <LogOut className={compact ? "size-[17px]" : "size-5"} />
       </button>
-      {error && <p role="alert" className="max-w-52 text-xs font-semibold text-red-text">{error}</p>}
+      {error && <p role="alert" className="max-w-52 text-xs font-semibold text-red">{error}</p>}
     </div>
   );
 }
