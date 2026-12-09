@@ -3,6 +3,7 @@ import type { CheckinValues } from "../checkin.ts";
 export type OfflineSet = {
   split: string; exercise: string; setNumber: number; reps: number;
   weight: number; rir: number | null; setType: string; notes: string;
+  supersetGroup?: string | null; supersetOrder?: number | null;
 };
 export type OfflineCardio = { activity: string; durationMin: number };
 export type OfflinePayload =
@@ -20,6 +21,7 @@ export type OfflineWorkout = {
   workout_sets: {
     id: string; exercise: string; weight: number; reps: number; rir: number | null;
     set_type: string; set_number: number; notes: string | null;
+    superset_group?: string | null; superset_order?: number | null;
   }[];
   cardio_sessions: { id: string; activity: string; duration_min: number }[];
   pending?: boolean;

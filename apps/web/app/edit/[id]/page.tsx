@@ -22,6 +22,8 @@ interface ApiWorkout {
     rir: number | null;
     setType: string;
     notes: string | null;
+    supersetGroup?: string | null;
+    supersetOrder?: number | null;
   }[];
   cardio: {
     id: string;
@@ -67,6 +69,8 @@ export default async function EditWorkoutPage({ params }: { params: Promise<{ id
       rir: s.rir,
       set_type: s.setType,
       notes: s.notes,
+      superset_group: s.supersetGroup ?? null,
+      superset_order: s.supersetOrder ?? null,
     })),
     cardio_sessions: workout.cardio.map((c) => ({
       id: c.id,

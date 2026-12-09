@@ -15,6 +15,8 @@ type EditSetInput = {
   setType?: string;
   set_type?: string;
   notes?: string | null;
+  supersetGroup?: string | null;
+  supersetOrder?: number | null;
 };
 
 type EditCardioInput = {
@@ -53,6 +55,8 @@ export async function updateWorkout(
           rir: s.rir ?? null,
           setType: s.setType || s.set_type || "Working Set",
           notes: s.notes?.trim() ? s.notes.trim() : null,
+          supersetGroup: s.supersetGroup ?? null,
+          supersetOrder: s.supersetOrder ?? null,
         })),
         cardio: cardioEntries.map((c) => ({
           activity: c.activity,

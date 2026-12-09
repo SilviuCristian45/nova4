@@ -19,6 +19,7 @@ import { getWeightFormatter } from "@/app/units";
 import { getSessionUser, serverApi } from "@/lib/api/server";
 import { DeleteWorkoutButton } from "./delete-button";
 import { SetTypeBadge } from "@/app/components/workout-parts";
+import { SupersetBadge } from "@/app/components/superset-bar";
 import { WorkoutFeedbackThread } from "@/app/components/workout-feedback";
 import type { FeedbackThreadItem } from "@/app/feedback/actions";
 import type { FeedbackReaction } from "@/lib/coach/types";
@@ -53,6 +54,8 @@ interface ApiWorkout {
     reps: number;
     rir: number | null;
     notes: string | null;
+    supersetGroup?: string | null;
+    supersetOrder?: number | null;
   }[];
   cardio: {
     id: string;
@@ -447,6 +450,7 @@ export default async function HistoryPage({
                                   RIR {set.rir}
                                 </span>
                               )}
+                              <SupersetBadge group={set.supersetGroup} order={set.supersetOrder} />
                               <SetTypeBadge type={set.setType} />
                             </div>
                             {set.notes && <p className="break-words pl-7 text-[12.5px] text-muted">{set.notes}</p>}

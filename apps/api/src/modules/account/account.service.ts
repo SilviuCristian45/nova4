@@ -422,6 +422,15 @@ export class AccountService {
         if (!exercise) continue;
         const rirRaw = s.rir === null || s.rir === undefined ? null : Number(s.rir);
         const rir = rirRaw !== null && Number.isInteger(rirRaw) && rirRaw >= 0 && rirRaw <= 5 ? rirRaw : null;
+        const rawSsGroup = typeof s.superset_group === "string" ? s.superset_group.trim() : "";
+        const rawSsOrder = s.superset_order === null || s.superset_order === undefined ? null : Math.trunc(Number(s.superset_order));
+        const validSs =
+          rawSsGroup.length >= 1 &&
+          rawSsGroup.length <= 16 &&
+          rawSsOrder !== null &&
+          Number.isInteger(rawSsOrder) &&
+          rawSsOrder >= 1 &&
+          rawSsOrder <= 10;
 
         await manager.save(
           manager.create(WorkoutSetEntity, {
@@ -436,6 +445,8 @@ export class AccountService {
             setType: typeof s.set_type === "string" && s.set_type.trim() ? s.set_type.trim() : "Working Set",
             notes: typeof s.notes === "string" && s.notes.length < 100 && s.notes.trim() ? s.notes : null,
             isPr: Boolean(s.is_pr),
+            supersetGroup: validSs ? rawSsGroup : null,
+            supersetOrder: validSs ? rawSsOrder : null,
           }),
         );
         counts.workout_sets++;

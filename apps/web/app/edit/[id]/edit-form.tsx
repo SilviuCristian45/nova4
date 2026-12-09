@@ -13,6 +13,7 @@ import { displayOrdinals } from "@/lib/set-numbering"
 import { editSetsFromRows } from "@/lib/workout-edit"
 import { cardioName } from "@/lib/exercise-catalog"
 import { CardioRows, SetRows } from "@/app/components/workout-parts"
+import { PlateCalculatorButton } from "@/app/components/plate-calculator"
 import { Button, Card, Field, Input, Message, Screen, Segmented, Select } from "@/app/components/ui"
 import { useUnits } from "@/app/components/units-provider"
 
@@ -154,6 +155,13 @@ export default function EditWorkoutForm({ initialWorkout }: { initialWorkout: an
                   value={rir} onChange={(e) => setRir(e.target.value)} placeholder="–" />
               </Field>
             </div>
+            <div>
+              <PlateCalculatorButton
+                exercise={exercise}
+                currentWeight={weight}
+                onApply={(val) => setWeight(val)}
+              />
+            </div>
             <Field label={<Text ro="Tip set" en="Set type" />}>
               <Select
                 title={t("Tip set", "Set type")}
@@ -199,6 +207,8 @@ export default function EditWorkoutForm({ initialWorkout }: { initialWorkout: an
           rows={sessionSets.map((s, idx) => ({
             key: s.id, ordinal: ordinals[idx], exercise: s.exercise, weightKg: Number(s.weight), reps: s.reps,
             rir: s.rir, setType: s.setType || s.set_type, notes: s.notes,
+            supersetGroup: s.supersetGroup ?? s.superset_group ?? null,
+            supersetOrder: s.supersetOrder ?? s.superset_order ?? null,
           }))}
           onRemove={(key) => setSessionSets((prev) => prev.filter((x) => x.id !== key))}
           empty={t("Niciun set.", "No sets.")}

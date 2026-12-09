@@ -9,6 +9,7 @@ import {
   isStoredSetId,
   isValidWorkoutDate,
   isWarmup,
+  normalizeSupersetFields,
   recordsByExercise,
   withBodyWeights,
   workoutSplit,
@@ -37,6 +38,8 @@ export interface SerializedWorkoutSet {
   setType: string;
   notes: string | null;
   isPr: boolean;
+  supersetGroup: string | null;
+  supersetOrder: number | null;
   createdAt: string;
 }
 
@@ -78,6 +81,8 @@ function serializeWorkout(workout: WorkoutEntity): SerializedWorkout {
       setType: s.setType,
       notes: s.notes ?? null,
       isPr: Boolean(s.isPr),
+      supersetGroup: s.supersetGroup ?? null,
+      supersetOrder: s.supersetOrder ?? null,
       createdAt: s.createdAt instanceof Date ? s.createdAt.toISOString() : String(s.createdAt),
     }));
 
@@ -253,6 +258,7 @@ export class WorkoutsService {
             }
           }
 
+          const superset = normalizeSupersetFields(s.supersetGroup, s.supersetOrder);
           setEntities.push(
             manager.create(WorkoutSetEntity, {
               workoutId: workout.id,
@@ -266,6 +272,8 @@ export class WorkoutsService {
               setType,
               notes: s.notes?.trim() ? s.notes.trim() : null,
               isPr: setIsPr,
+              supersetGroup: superset.supersetGroup,
+              supersetOrder: superset.supersetOrder,
             }),
           );
         }
@@ -357,6 +365,7 @@ export class WorkoutsService {
         dto.sets.forEach((s, index) => {
           const setNumber = index + 1;
           const notes = s.notes?.trim() ? s.notes.trim() : null;
+          const superset = normalizeSupersetFields(s.supersetGroup, s.supersetOrder);
 
           if (isStoredSetId(s.id) && existingById.has(s.id)) {
             const existing = existingById.get(s.id)!;
@@ -369,6 +378,8 @@ export class WorkoutsService {
             existing.rir = s.rir ?? null;
             existing.setType = s.setType.trim();
             existing.notes = notes;
+            existing.supersetGroup = superset.supersetGroup;
+            existing.supersetOrder = superset.supersetOrder;
             toUpdate.push(existing);
           } else {
             toInsert.push(
@@ -384,6 +395,8 @@ export class WorkoutsService {
                 setType: s.setType.trim(),
                 notes,
                 isPr: false,
+                supersetGroup: superset.supersetGroup,
+                supersetOrder: superset.supersetOrder,
               }),
             );
           }

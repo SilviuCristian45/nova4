@@ -1,3 +1,4 @@
+import { isValidSupersetFields } from "../superset.ts";
 import type { OfflineMutation, OfflinePayload, OfflineSnapshot } from "./types.ts";
 
 export function validOfflinePayload(value: unknown, today: string): value is OfflinePayload {
@@ -47,7 +48,8 @@ export function validOfflinePayload(value: unknown, today: string): value is Off
     return text(set.split, 100) && text(set.exercise, 300) && text(set.setType, 100) &&
       number(set.setNumber, 1, 10000, true) && number(set.reps, 1, 100000, true) &&
       number(set.weight, 0, 10000) && (set.rir === null || number(set.rir, 0, 5, true)) &&
-      typeof set.notes === "string" && set.notes.length < 100;
+      typeof set.notes === "string" && set.notes.length < 100 &&
+      isValidSupersetFields(set.supersetGroup, set.supersetOrder);
   }) && p.cardio.every((c: unknown) => {
     if (!c || typeof c !== "object") return false;
     const entry = c as Record<string, unknown>;
@@ -86,6 +88,7 @@ export function applyMutation(snapshot: OfflineSnapshot, mutation: OfflineMutati
       workout_sets: p.sets.map((s, i) => ({
         id: `${mutation.id}-${i}`, exercise: s.exercise, weight: s.weight, reps: s.reps, rir: s.rir,
         set_type: s.setType, set_number: s.setNumber, notes: s.notes || null,
+        superset_group: s.supersetGroup ?? null, superset_order: s.supersetOrder ?? null,
       })),
       cardio_sessions: p.cardio.map((c, i) => ({ id: `${mutation.id}-${i}`, activity: c.activity, duration_min: c.durationMin })),
     }, ...snapshot.workouts.filter((w) => w.id !== mutation.id)].sort((a, b) => b.performed_on.localeCompare(a.performed_on)),

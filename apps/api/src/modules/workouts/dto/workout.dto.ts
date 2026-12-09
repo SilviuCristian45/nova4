@@ -76,6 +76,22 @@ export class WorkoutSetInputDto {
   @IsString()
   @MaxLength(99)
   notes?: string | null;
+
+  @ApiPropertyOptional({ example: "A", maxLength: 16, nullable: true })
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(16)
+  supersetGroup?: string | null;
+
+  @ApiPropertyOptional({ example: 1, minimum: 1, maximum: 10, nullable: true })
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  supersetOrder?: number | null;
 }
 
 export class CardioSessionInputDto {

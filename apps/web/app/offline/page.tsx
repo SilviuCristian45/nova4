@@ -10,6 +10,9 @@ import { cardioName, exerciseName } from "@/lib/exercise-catalog";
 import { CardioName, ExerciseName } from "@/app/components/exercise-name";
 import { ExerciseGifButton } from "@/app/components/exercise-gif";
 import { CardioRows, SetRows, SetTypeBadge } from "@/app/components/workout-parts";
+import { PlateCalculatorButton } from "@/app/components/plate-calculator";
+import { SupersetBadge, SupersetBar } from "@/app/components/superset-bar";
+import { advanceSuperset, type ActiveSuperset } from "@replog/shared";
 import { Badge, Message, Segmented, Select, pageWidth, buttonClass as buttonRecipe, inputClass as inputRecipe } from "@/app/components/ui";
 import { WorkoutLabel, workoutLabelText } from "@/app/components/workout-label";
 import { WorkoutSummaryDialog } from "@/app/components/workout-summary-dialog";
@@ -239,7 +242,7 @@ function OwnerWorkspace({ snapshot, disabled }: { snapshot: OfflineSnapshot | nu
               <div className="flex flex-col border-t border-line">
                 {workout.workout_sets.map((set, setIndex) => <div key={set.id} className="flex flex-col gap-1 border-b border-line px-3.5 py-3 text-sm last:border-0">
                   <p className="break-words font-medium"><ExerciseName id={set.exercise} /></p>
-                  <p className="flex flex-wrap items-center gap-2"><span className="text-muted tabular-nums">{t("Set", "Set")} {displayOrdinals(workout.workout_sets.map((x) => ({ exercise: x.exercise, order: x.set_number })))[setIndex]}</span><SetTypeBadge type={set.set_type} /></p>
+                  <p className="flex flex-wrap items-center gap-2"><span className="text-muted tabular-nums">{t("Set", "Set")} {displayOrdinals(workout.workout_sets.map((x) => ({ exercise: x.exercise, order: x.set_number })))[setIndex]}</span><SupersetBadge group={set.superset_group} order={set.superset_order} /><SetTypeBadge type={set.set_type} /></p>
                   <p className="font-semibold tabular-nums">{format(set.weight)} × {set.reps.toLocaleString(locale)} <span className="font-normal text-muted">{t("repetări", "reps")}{" · RIR "}{set.rir === null ? "–" : set.rir.toLocaleString(locale)}</span></p>
                   {set.notes && <p className="whitespace-pre-wrap break-words text-muted">{set.notes}</p>}
                 </div>)}
@@ -323,6 +326,7 @@ function WorkoutForm({ disabled }: { disabled: boolean }) {
   const [mode, setMode] = useState<"strength" | "cardio">("strength");
   const [split, setSplit] = useState<string>(SPLITS[0]);
   const [exercise, setExercise] = useState(EXERCISES[0]);
+  const [activeSuperset, setActiveSuperset] = useState<ActiveSuperset | null>(null);
   const [setType, setSetType] = useState<string>("Working Set");
   const [reps, setReps] = useState("");
   const [weight, setWeight] = useState("");
@@ -364,8 +368,33 @@ function WorkoutForm({ disabled }: { disabled: boolean }) {
         setError(t("Repetările trebuie să fie întregi și pozitive, greutatea între 0 și 10000, iar RIR (opțional) un număr întreg între 0 și 5.", "Reps must be positive whole numbers, weight between 0 and 10000, and RIR (optional) a whole number between 0 and 5."));
         return;
       }
-      setSets((current) => [...current, { uiId: randomId(), split, exercise, setNumber: current.length + 1, reps: r, weight: toKg(w), rir: reserve, setType, notes }]);
-      restTimer.start();
+      const ssStep =
+        activeSuperset && activeSuperset.exercises.includes(exercise)
+          ? advanceSuperset(activeSuperset, exercise)
+          : null;
+      setSets((current) => [
+        ...current,
+        {
+          uiId: randomId(),
+          split,
+          exercise,
+          setNumber: current.length + 1,
+          reps: r,
+          weight: toKg(w),
+          rir: reserve,
+          setType,
+          notes,
+          supersetGroup: ssStep ? activeSuperset!.group : null,
+          supersetOrder: ssStep ? ssStep.loggedOrder : null,
+        },
+      ]);
+      if (ssStep) {
+        setActiveSuperset(ssStep.next);
+        setExercise(ssStep.nextExercise);
+        if (ssStep.shouldStartRest) restTimer.start();
+      } else {
+        restTimer.start();
+      }
     } else {
       const minutes = Number(duration);
       if (!duration.trim() || !Number.isSafeInteger(minutes) || minutes < 1 || minutes > 1440) {
@@ -395,6 +424,8 @@ function WorkoutForm({ disabled }: { disabled: boolean }) {
         split: set.split, exercise: set.exercise, reps: set.reps, weight: set.weight,
         rir: set.rir, setType: set.setType, notes: set.notes,
         setNumber: index + 1, // position in the workout; shown per exercise
+        supersetGroup: set.supersetGroup ?? null,
+        supersetOrder: set.supersetOrder ?? null,
       })) : [],
       cardio: mode === "cardio" ? cardio.map(({ activity, durationMin }) => ({ activity, durationMin })) : [],
     };
@@ -415,6 +446,7 @@ function WorkoutForm({ disabled }: { disabled: boolean }) {
       };
       if (mode === "strength") {
         setSets([]);
+        setActiveSuperset(null);
         setReps(""); setWeight(""); setRir(""); setNotes("");
       } else {
         setCardio([]); setDuration("");
@@ -461,6 +493,25 @@ function WorkoutForm({ disabled }: { disabled: boolean }) {
           <div className={labelClass}><span>{t("Grupă / split pentru set", "Split for this set")}</span>
             <Select title={t("Grupă / split pentru set", "Split for this set")} value={split} onChange={setSplit}
               options={SPLITS.map((item) => ({ value: item, label: workoutLabelText(item, t) }))} /></div>
+          <SupersetBar
+            active={activeSuperset}
+            currentExercise={exercise}
+            existingSets={sets}
+            onStart={(ss) => {
+              setActiveSuperset(ss);
+              if (ss.exercises[0]) setExercise(ss.exercises[0]);
+            }}
+            onSelectExercise={(ex, idx) => {
+              setExercise(ex);
+              setActiveSuperset((prev) => (prev ? { ...prev, cursor: idx } : null));
+            }}
+            onToggleRestMode={() =>
+              setActiveSuperset((prev) =>
+                prev ? { ...prev, restOnlyAfterRound: !prev.restOnlyAfterRound } : null,
+              )
+            }
+            onEnd={() => setActiveSuperset(null)}
+          />
           <div className={labelClass}><span>{t("Exercițiu", "Exercise")}</span>
             <Select searchable title={t("Exercițiu", "Exercise")} value={exercise} onChange={setExercise}
               options={EXERCISES.map((item) => ({ value: item, label: exerciseName(item, language) }))} /></div>
@@ -469,6 +520,13 @@ function WorkoutForm({ disabled }: { disabled: boolean }) {
             <label className={labelClass}><span>{unit}</span><input type="number" inputMode="decimal" required min="0" max={Math.floor(toUnit(10000))} step="any" placeholder="0" value={weight} onChange={(event) => setWeight(event.target.value)} className={inputRecipe({ big: true, compact: true })} /></label>
             <label className={labelClass}><span>{t("Repetări", "Reps")}</span><input type="number" inputMode="numeric" required min="1" max="100000" step="1" placeholder="0" value={reps} onChange={(event) => setReps(event.target.value)} className={inputRecipe({ big: true, compact: true })} /></label>
             <label className={labelClass}><span>RIR</span><input type="number" inputMode="numeric" min="0" max="5" step="1" placeholder="–" value={rir} onChange={(event) => setRir(event.target.value)} className={inputRecipe({ big: true, compact: true })} /></label>
+          </div>
+          <div>
+            <PlateCalculatorButton
+              exercise={exercise}
+              currentWeight={weight}
+              onApply={(val) => setWeight(val)}
+            />
           </div>
           <p className="text-xs text-muted">{t(`RIR = repetări în rezervă. Pentru exerciții fără greutate suplimentară introdu 0 ${unit}.`, `RIR = reps in reserve. For exercises without added weight, enter 0 ${unit}.`)}</p>
           <div className={labelClass}><span>{t("Tip set", "Set type")}</span>
@@ -499,6 +557,7 @@ function WorkoutForm({ disabled }: { disabled: boolean }) {
           rows={sets.map((set, index) => ({
             key: set.uiId, ordinal: ordinals[index], exercise: set.exercise, weightKg: set.weight, reps: set.reps,
             rir: set.rir, setType: set.setType, notes: set.notes, record: records.has(set.uiId),
+            supersetGroup: set.supersetGroup, supersetOrder: set.supersetOrder,
             extra: <Badge><WorkoutLabel value={set.split} /></Badge>,
           }))}
           onRemove={(key) => { setSets((current) => current.filter((entry) => entry.uiId !== key)); setSaved(false); }}

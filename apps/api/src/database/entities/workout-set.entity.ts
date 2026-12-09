@@ -45,4 +45,10 @@ export class WorkoutSetEntity {
 
   @Column({ name: "is_pr", type: "boolean", default: false })
   isPr: boolean;
+
+  @Column({ name: "superset_group", type: "text", nullable: true })
+  supersetGroup: string | null;
+
+  @Column({ name: "superset_order", type: "smallint", nullable: true })
+  supersetOrder: number | null;
 }

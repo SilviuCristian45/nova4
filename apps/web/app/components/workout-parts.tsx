@@ -5,10 +5,12 @@
 
 import type { ReactNode } from "react";
 import { Pencil, Trash2, Trophy } from "lucide-react";
+import { supersetTone } from "@replog/shared";
 import { useLanguage } from "./language-provider";
 import { useUnits } from "./units-provider";
 import { CardioName, ExerciseName } from "./exercise-name";
 import { ExerciseGifButton } from "./exercise-gif";
+import { SupersetBadge } from "./superset-bar";
 import { WorkoutLabel } from "./workout-label";
 import { Badge, IconButton, cx, type Tone } from "./ui";
 
@@ -48,7 +50,17 @@ export type SetRowData = {
   setType: string;
   notes?: string | null;
   record?: boolean;
+  supersetGroup?: string | null;
+  supersetOrder?: number | null;
   extra?: ReactNode;
+};
+
+const SUPERSET_ACCENT_BAR: Record<ReturnType<typeof supersetTone>, string> = {
+  lime: "bg-lime",
+  ice: "bg-ice",
+  lilac: "bg-lilac",
+  gold: "bg-gold",
+  coral: "bg-coral",
 };
 
 // One architectural card holding every set of the session. `onEdit` / `onRemove` add plain pencil / bin buttons.
@@ -70,11 +82,17 @@ export function SetRows({ rows, onEdit, onRemove, editingKey, empty }: {
         <li
           key={row.key}
           className={cx(
-            "flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-inner/40",
+            "relative flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-inner/40",
             index > 0 && "border-t border-line",
             editingKey === row.key && "bg-lime-soft hover:bg-lime-soft",
           )}
         >
+          {row.supersetGroup && row.supersetOrder ? (
+            <span
+              aria-hidden="true"
+              className={cx("absolute inset-y-0 left-0 w-[3.5px]", SUPERSET_ACCENT_BAR[supersetTone(row.supersetGroup)])}
+            />
+          ) : null}
           <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-sm border border-card-border bg-inner font-mono text-[11.5px] font-semibold text-muted tabular-nums">
             {row.ordinal}
           </span>
@@ -97,6 +115,7 @@ export function SetRows({ rows, onEdit, onRemove, editingKey, empty }: {
               )}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
+              <SupersetBadge group={row.supersetGroup} order={row.supersetOrder} />
               <SetTypeBadge type={row.setType} />
               {row.record && <RecordBadge />}
               {row.extra}

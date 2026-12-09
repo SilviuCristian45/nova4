@@ -49,6 +49,7 @@ import { AddGymManagement1766000000000 } from "./migrations/1766000000000-AddGym
 import { AddSyncChanges1767000000000 } from "./migrations/1767000000000-AddSyncChanges";
 import { AddStage2SyncChanges1768000000000 } from "./migrations/1768000000000-AddStage2SyncChanges";
 import { ExtendDailyCheckin1769000000000 } from "./migrations/1769000000000-ExtendDailyCheckin";
+import { AddWorkoutSetSuperset1770000000000 } from "./migrations/1770000000000-AddWorkoutSetSuperset";
 
 export const DATABASE_ENTITIES = [
   UserEntity,
@@ -101,6 +102,7 @@ export const DATABASE_MIGRATIONS = [
   AddSyncChanges1767000000000,
   AddStage2SyncChanges1768000000000,
   ExtendDailyCheckin1769000000000,
+  AddWorkoutSetSuperset1770000000000,
 ];
 
 export function buildDataSourceOptions(databaseUrl?: string): DataSourceOptions {

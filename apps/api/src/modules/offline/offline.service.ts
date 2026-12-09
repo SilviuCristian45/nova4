@@ -4,6 +4,7 @@ import { DataSource, Repository } from "typeorm";
 import {
   isWarmup,
   localDate,
+  normalizeSupersetFields,
   validOfflinePayload,
   type OfflinePayload,
   type OfflineSnapshot,
@@ -90,6 +91,8 @@ export class OfflineService {
             set_type: s.setType,
             set_number: s.setNumber,
             notes: s.notes ?? null,
+            superset_group: s.supersetGroup ?? null,
+            superset_order: s.supersetOrder ?? null,
           })),
         cardio_sessions: (w.cardioSessions ?? []).map((c) => ({
           id: c.id,
@@ -204,8 +207,9 @@ export class OfflineService {
 
         if (workout?.id) {
           if (setsList.length > 0) {
-            const setEntities = setsList.map((s) =>
-              manager.create(WorkoutSetEntity, {
+            const setEntities = setsList.map((s) => {
+              const superset = normalizeSupersetFields(s.supersetGroup, s.supersetOrder);
+              return manager.create(WorkoutSetEntity, {
                 workoutId: workout.id,
                 userId,
                 split: s.split,
@@ -217,8 +221,10 @@ export class OfflineService {
                 setType: s.setType,
                 notes: s.notes || null,
                 isPr: !isWarmup(s.setType) && false,
-              }),
-            );
+                supersetGroup: superset.supersetGroup,
+                supersetOrder: superset.supersetOrder,
+              });
+            });
             await manager.save(setEntities);
           }
           if (cardioList.length > 0) {

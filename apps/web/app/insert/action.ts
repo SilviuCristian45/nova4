@@ -39,6 +39,8 @@ export async function saveWorkout(
           rir: s.rir ?? null,
           setType: s.setType,
           notes: s.notes?.trim() ? s.notes.trim() : null,
+          supersetGroup: s.supersetGroup ?? null,
+          supersetOrder: s.supersetOrder ?? null,
         })),
         cardio: cardioEntries.map((c) => ({
           activity: c.activity,

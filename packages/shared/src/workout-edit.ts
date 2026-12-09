@@ -10,6 +10,8 @@ export type EditSet = {
   rir: number | null;
   setType: string;
   notes?: string | null;
+  supersetGroup?: string | null;
+  supersetOrder?: number | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,6 +25,7 @@ export type EditCardio = { activity: string; durationMin: number };
 type SetRow = {
   id: string; split: string; exercise: string; set_number: number; reps: number;
   weight: number; rir: number | null; set_type: string; notes?: string | null;
+  superset_group?: string | null; superset_order?: number | null;
 };
 
 export function editSetsFromRows(rows: readonly SetRow[]): EditSet[] {
@@ -30,6 +33,7 @@ export function editSetsFromRows(rows: readonly SetRow[]): EditSet[] {
     .map((s) => ({
       id: s.id, split: s.split, exercise: s.exercise, setNumber: s.set_number,
       reps: s.reps, weight: s.weight, rir: s.rir, setType: s.set_type, notes: s.notes ?? "",
+      supersetGroup: s.superset_group ?? null, supersetOrder: s.superset_order ?? null,
     }))
     .sort((a, b) => a.setNumber - b.setNumber);
 }
@@ -52,6 +56,7 @@ export function updateWorkoutArgs(
           ...(isStoredSetId(s.id) ? { id: s.id } : {}),
           split: s.split || split, exercise: s.exercise, setNumber: i + 1, reps: s.reps,
           weight: s.weight, rir: s.rir, setType: s.setType, notes: s.notes ?? "",
+          ...(s.supersetGroup && s.supersetOrder ? { supersetGroup: s.supersetGroup, supersetOrder: s.supersetOrder } : {}),
         }))
       : [],
     p_cardio: mode === "cardio"

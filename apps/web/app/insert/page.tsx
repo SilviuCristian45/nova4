@@ -63,6 +63,9 @@ import {
   cardioName,
 } from "@/lib/exercise-catalog";
 import { CardioRows, SetRows } from "@/app/components/workout-parts";
+import { PlateCalculatorButton } from "@/app/components/plate-calculator";
+import { SupersetBar } from "@/app/components/superset-bar";
+import { advanceSuperset, type ActiveSuperset } from "@replog/shared";
 import { Badge, Button, Card, Eyebrow, Field, IconButton, Input, Message, Screen, Segmented, Select } from "@/app/components/ui";
 
 const DRAFT_KEY = "workout_draft_v1";
@@ -132,11 +135,16 @@ function InsertWorkoutContent() {
 
   // Formular Strength
   const [split, setSplit] = useState<Split>("Push");
+  const [activeSuperset, setActiveSuperset] = useState<ActiveSuperset | null>(null);
   const availableExercises = useMemo(() => {
     const base = getExercisesForSplit(split);
-    if (!assignedPlan) return base;
-    return [...new Set([...assignedPlan.exercises.map((ex) => ex.exercise), ...base])];
-  }, [split, assignedPlan]);
+    const extras = [
+      ...(assignedPlan ? assignedPlan.exercises.map((ex) => ex.exercise) : []),
+      ...(activeSuperset ? activeSuperset.exercises : []),
+    ];
+    if (extras.length === 0) return base;
+    return [...new Set([...extras, ...base])];
+  }, [split, assignedPlan, activeSuperset]);
   const [exercise, setExercise] = useState(() => getExercisesForSplit("Push")[0]);
   const [reps, setReps] = useState("");
   const [weight, setWeight] = useState("");
@@ -379,8 +387,8 @@ function InsertWorkoutContent() {
     DraftState<(typeof sessionSets)[number], (typeof cardioEntries)[number]>
   >({ sets: [], cardio: [], mode: "strength", timer: idleTimer });
   useEffect(() => {
-    latestDraft.current = { sets: sessionSets, cardio: cardioEntries, mode, timer };
-  }, [sessionSets, cardioEntries, mode, timer]);
+    latestDraft.current = { sets: sessionSets, cardio: cardioEntries, mode, timer, activeSuperset };
+  }, [sessionSets, cardioEntries, mode, timer, activeSuperset]);
 
   // Local Storage
   useEffect(() => {
@@ -399,6 +407,11 @@ function InsertWorkoutContent() {
         setCardioEntries(restored.cardio);
         setMode(restored.mode);
         setTimer(restored.timer);
+        if (restored.activeSuperset) {
+          setActiveSuperset(restored.activeSuperset);
+          const cursorEx = restored.activeSuperset.exercises[restored.activeSuperset.cursor];
+          if (cursorEx) setExercise(cursorEx);
+        }
         setNow(Date.now());
         setLoadedDraftKey(key);
       } catch (error) {
@@ -427,11 +440,18 @@ function InsertWorkoutContent() {
           sessionSets.length ||
           cardioEntries.length ||
           timer.startedAt !== null ||
-          timer.elapsedMs > 0
+          timer.elapsedMs > 0 ||
+          activeSuperset !== null
         )
           localStorage.setItem(
             key,
-            JSON.stringify({ sets: sessionSets, cardio: cardioEntries, mode, timer }),
+            JSON.stringify({
+              sets: sessionSets,
+              cardio: cardioEntries,
+              mode,
+              timer,
+              ...(activeSuperset ? { activeSuperset } : {}),
+            }),
           );
         else localStorage.removeItem(key);
       } catch (error) {
@@ -449,12 +469,17 @@ function InsertWorkoutContent() {
     return () => {
       cancelled = true;
     };
-  }, [sessionSets, cardioEntries, mode, timer, draftKey, loadedDraftKey, ownerId, t]);
+  }, [sessionSets, cardioEntries, mode, timer, activeSuperset, draftKey, loadedDraftKey, ownerId, t]);
 
   // Handler Adăugare Set
   function handleAddSet(e: React.FormEvent) {
     e.preventDefault();
     if (!exercise || reps === "") return;
+
+    const ssStep =
+      activeSuperset && activeSuperset.exercises.includes(exercise)
+        ? advanceSuperset(activeSuperset, exercise)
+        : null;
 
     const newSet = {
       id: Math.random().toString(36).substring(2, 9),
@@ -466,6 +491,8 @@ function InsertWorkoutContent() {
       rir: rir === "" ? null : Number(rir), // optional: empty means "not recorded", not 0
       setType,
       notes: notes.trim(),
+      supersetGroup: ssStep ? activeSuperset!.group : null,
+      supersetOrder: ssStep ? ssStep.loggedOrder : null,
     };
 
     const isPersonalRecord = draftPersonalRecords(
@@ -485,7 +512,13 @@ function InsertWorkoutContent() {
     }
 
     setSessionSets((prev) => [...prev, newSet]);
-    restTimer.start();
+    if (ssStep) {
+      setActiveSuperset(ssStep.next);
+      setExercise(ssStep.nextExercise);
+      if (ssStep.shouldStartRest) restTimer.start();
+    } else {
+      restTimer.start();
+    }
     setReps("");
     setRir("");
     setNotes("");
@@ -906,6 +939,25 @@ function InsertWorkoutContent() {
                 </div>
 
                 <div className="flex flex-col gap-2.5">
+                  <SupersetBar
+                    active={activeSuperset}
+                    currentExercise={exercise}
+                    existingSets={sessionSets}
+                    onStart={(ss) => {
+                      setActiveSuperset(ss);
+                      if (ss.exercises[0]) setExercise(ss.exercises[0]);
+                    }}
+                    onSelectExercise={(ex, idx) => {
+                      setExercise(ex);
+                      setActiveSuperset((prev) => (prev ? { ...prev, cursor: idx } : null));
+                    }}
+                    onToggleRestMode={() =>
+                      setActiveSuperset((prev) =>
+                        prev ? { ...prev, restOnlyAfterRound: !prev.restOnlyAfterRound } : null,
+                      )
+                    }
+                    onEnd={() => setActiveSuperset(null)}
+                  />
                   <ExerciseCombobox key={split} exercises={availableExercises} value={exercise} onChange={setExercise} />
 
                   {/* Structured exercise intelligence panel (coach target, history, all-time PR, plateau, progression) */}
@@ -963,6 +1015,14 @@ function InsertWorkoutContent() {
                     <Input id="set-rir" big type="number" inputMode="numeric" min={0} max={5}
                       value={rir} onChange={(e) => setRir(e.target.value)} placeholder="–" compact />
                   </Field>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <PlateCalculatorButton
+                    exercise={exercise}
+                    currentWeight={weight}
+                    onApply={(val) => setWeight(val)}
+                  />
                 </div>
 
                 <Field label={<><Text ro="Notițe" en="Notes" /> <span className="font-normal opacity-70"><Text ro="(opțional)" en="(optional)" /></span></>} htmlFor="set-notes">
@@ -1025,6 +1085,7 @@ function InsertWorkoutContent() {
               rows={sessionSets.map((s, index) => ({
                 key: s.id, ordinal: ordinals[index], exercise: s.exercise, weightKg: s.weight, reps: s.reps,
                 rir: s.rir, setType: s.setType, notes: s.notes, record: personalRecords.has(s.id),
+                supersetGroup: s.supersetGroup, supersetOrder: s.supersetOrder,
               }))}
               onRemove={(key) => setSessionSets((prev) => prev.filter((x) => x.id !== key))}
               empty={t("Niciun set încă. Poți combina greutăți și cardio în aceeași sesiune.", "No sets yet. You can combine strength and cardio in the same session.")}

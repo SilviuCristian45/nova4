@@ -3,6 +3,7 @@
 export type SaveSet = {
   split: string; exercise: string; setNumber: number; reps: number; weight: number;
   rir: number | null; setType: string; notes?: string | null;
+  supersetGroup?: string | null; supersetOrder?: number | null;
 };
 export type SaveCardio = { activity: string; durationMin: number };
 

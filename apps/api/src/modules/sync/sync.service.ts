@@ -4,6 +4,7 @@ import {
   isMeasurementDate,
   isPhotoPose,
   isValidWorkoutDate,
+  normalizeSupersetFields,
   parseCheckin,
   PHOTO_MAX_BYTES,
   PHOTO_MAX_PER_USER,
@@ -71,6 +72,8 @@ export interface SyncWorkoutSetPayload {
   created_at: string;
   weight: number;
   notes: string | null;
+  superset_group?: string | null;
+  superset_order?: number | null;
 }
 
 export interface SyncCardioPayload {
@@ -934,13 +937,31 @@ export class SyncService {
       const notesRaw = typeof s.notes === "string" ? s.notes.trim() : "";
       const notes = notesRaw ? notesRaw.slice(0, 99) : null;
       const setCreatedAt = isoString(s.created_at);
+      const rawSsGroup = typeof s.superset_group === "string" ? s.superset_group : null;
+      const rawSsOrder = s.superset_order === null || s.superset_order === undefined ? null : Math.trunc(Number(s.superset_order));
+      const superset = normalizeSupersetFields(rawSsGroup, rawSsOrder);
 
       await manager.query(
         `INSERT INTO public.workout_sets (
-           id, workout_id, user_id, split, exercise, set_number, reps, rir, set_type, created_at, weight, notes, is_pr
+           id, workout_id, user_id, split, exercise, set_number, reps, rir, set_type, created_at, weight, notes, is_pr, superset_group, superset_order
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, false)`,
-        [setId, id, userId, setSplit, exercise, setNumber, reps, rir, setType, setCreatedAt, weight.toFixed(2), notes],
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, false, $13, $14)`,
+        [
+          setId,
+          id,
+          userId,
+          setSplit,
+          exercise,
+          setNumber,
+          reps,
+          rir,
+          setType,
+          setCreatedAt,
+          weight.toFixed(2),
+          notes,
+          superset.supersetGroup,
+          superset.supersetOrder,
+        ],
       );
     }
 
@@ -1395,6 +1416,8 @@ export class SyncService {
         created_at: isoString(s.created_at),
         weight: toFiniteNumber(s.weight, 0),
         notes: s.notes === null || s.notes === undefined ? null : String(s.notes),
+        superset_group: s.superset_group === null || s.superset_group === undefined ? null : String(s.superset_group),
+        superset_order: s.superset_order === null || s.superset_order === undefined ? null : Number(s.superset_order),
       });
       setsByWorkout.set(wid, list);
     }
