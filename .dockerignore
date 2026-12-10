@@ -13,6 +13,9 @@ supabase
 scripts/*
 !scripts/install.sh
 !scripts/replog-ctl.sh
+!scripts/add-user.sh
+!scripts/add-admin.sh
+!scripts/reset-password.sh
 deploy-out
 backup_complet.sql
 npm-debug.log*
