@@ -1,5 +1,6 @@
 export * from "./checkin.ts";
 export * from "./checkin-photos.ts";
+export * from "./core-foods.ts";
 export * from "./daily-metrics.ts";
 export * from "./drive-backup.ts";
 export * from "./energy.ts";
